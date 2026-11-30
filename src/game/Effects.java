@@ -1,0 +1,65 @@
+package game;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/* 한 캐릭터가 가진 상태 효과 목록. 아군(PartyMember)과 적이 같이 쓴다. */
+public class Effects
+{
+    private final List<StatusEffect> list = new ArrayList<>();
+
+    public void add(StatusEffect effect)
+    {
+        list.add(effect);
+    }
+
+    /* 같은 종류 효과의 비율 합 */
+    public double total(StatusEffect.Type type)
+    {
+        double sum = 0;
+        for (StatusEffect e : list)
+        {
+            if (e.getType() == type)
+            {
+                sum += e.getValue();
+            }
+        }
+        return sum;
+    }
+
+    public boolean has(StatusEffect.Type type)
+    {
+        for (StatusEffect e : list)
+        {
+            if (e.getType() == type)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 효과 1개를 소모한다. 있었으면 true */
+    public boolean consume(StatusEffect.Type type)
+    {
+        for (StatusEffect e : list)
+        {
+            if (e.getType() == type)
+            {
+                list.remove(e);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 행동을 마칠 때마다 호출. 턴이 끝난 효과는 제거 */
+    public void tick()
+    {
+        for (StatusEffect e : list)
+        {
+            e.tick();
+        }
+        list.removeIf(StatusEffect::isExpired);
+    }
+}

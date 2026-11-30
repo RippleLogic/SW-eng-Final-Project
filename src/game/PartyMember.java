@@ -1,0 +1,217 @@
+package game;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/* 파티원(직업)의 공통 부모. 체력·힘은 GameCharacter에서 물려받는다. */
+public abstract class PartyMember extends GameCharacter implements Combatant
+{
+    private final int maxHealth;
+    private final int maxArmor;
+    private final int maxMana;
+    private final int baseIntelligence;
+    private final int agility;
+
+    private int armor;
+    private int mana;
+    private boolean hitSinceLastEffect = false;
+    private PartyMember protector = null;
+
+    private final Effects effects = new Effects();
+    private final List<Skill> skills = new ArrayList<>();
+    protected Battle battle = null;
+
+    protected PartyMember(String name, int health, int armor, int mana,
+                          int strength, int intelligence, int agility)
+    {
+        super(name);
+        setHealthPoint(health);
+        setStrength(strength);
+        this.maxHealth = health;
+        this.armor = armor;
+        this.maxArmor = armor;
+        this.mana = mana;
+        this.maxMana = mana;
+        this.baseIntelligence = intelligence;
+        this.agility = agility;
+    }
+
+    /* ---- 직업이 필요할 때 오버라이딩하는 패시브 훅 ---- */
+
+    /* 전투 시작 시 발동하는 패시브 */
+    public void onBattleStart(Battle battle)
+    {
+    }
+
+    /* 합동공격이 성공했을 때 호출된다. damage는 이 파티원이 준 피해량 */
+    public void onCombinedAttack(int damage)
+    {
+    }
+
+    /* 아군 victim에게 오는 디버프를 막을지 결정한다 */
+    protected boolean blocksDebuff(PartyMember victim)
+    {
+        return false;
+    }
+
+    /* ---- 피해 / 회복 ---- */
+
+    @Override
+    public int takeDamage(int amount)
+    {
+        int absorbed = Math.min(armor, amount);
+        armor -= absorbed;
+        int overflow = amount - absorbed;
+        if (overflow > 0)
+        {
+            if (protector != null && !protector.isDead())
+            {
+                protector.takeDamage(overflow);
+            }
+            else
+            {
+                setHealthPoint(Math.max(0, getHealthPoint() - overflow));
+            }
+        }
+        if (amount > 0)
+        {
+            hitSinceLastEffect = true;
+        }
+        return overflow;
+    }
+
+    public void heal(int amount)
+    {
+        setHealthPoint(Math.min(maxHealth, getHealthPoint() + amount));
+    }
+
+    /* 최대 방어도까지만 회복하고, 실제 회복량을 반환 */
+    public int recoverArmor(int amount)
+    {
+        int gain = Math.min(amount, maxArmor - armor);
+        armor += gain;
+        return gain;
+    }
+
+    /* 이 파티원이 주는 피해. 피해 증가·감소와 스킬 강화를 반영 */
+    public int damageOf(int base)
+    {
+        double rate = 1 + effects.total(StatusEffect.Type.DAMAGE_UP)
+                        - effects.total(StatusEffect.Type.ATTACK_DOWN)
+                        + effects.total(StatusEffect.Type.SKILL_BOOST);
+        return (int) (base * Math.max(0, rate));
+    }
+
+    /* 이 파티원이 주는 회복량. 스킬 강화만 반영 */
+    public int healOf(int base)
+    {
+        return (int) (base * (1 + effects.total(StatusEffect.Type.SKILL_BOOST)));
+    }
+
+    /* ---- 상태 효과 ---- */
+
+    /* 효과를 받는다. 피해 직후의 디버프는 파티 패시브가 막을 수 있다. */
+    public void receiveEffect(StatusEffect effect)
+    {
+        boolean justHit = hitSinceLastEffect;
+        hitSinceLastEffect = false;
+        if (effect.isDebuff() && justHit && battle != null)
+        {
+            for (PartyMember m : battle.getAllies())
+            {
+                if (!m.isDead() && m.blocksDebuff(this))
+                {
+                    return;
+                }
+            }
+        }
+        effects.add(effect);
+    }
+
+    @Override
+    public Effects getEffects()
+    {
+        return effects;
+    }
+
+    public boolean isStunned()
+    {
+        return effects.has(StatusEffect.Type.STUN);
+    }
+
+    /* ---- 턴 진행: 전투 진행 코드가 이 파티원의 행동이 끝날 때 호출한다 ---- */
+
+    public void endTurn()
+    {
+        for (Skill s : skills)
+        {
+            s.tickCooldown();
+        }
+        effects.tick();
+    }
+
+    /* ---- 스킬 / 전투 ---- */
+
+    protected void addSkill(Skill skill)
+    {
+        skills.add(skill);
+    }
+
+    public List<Skill> getSkills()
+    {
+        return skills;
+    }
+
+    void joinBattle(Battle battle)
+    {
+        this.battle = battle;
+    }
+
+    void setProtector(PartyMember protector)
+    {
+        this.protector = protector;
+    }
+
+    /* ---- getters ---- */
+
+    public int getMaxHealth()
+    {
+        return maxHealth;
+    }
+
+    public int getArmor()
+    {
+        return armor;
+    }
+
+    public int getMaxArmor()
+    {
+        return maxArmor;
+    }
+
+    public int getMana()
+    {
+        return mana;
+    }
+
+    public void setMana(int mana)
+    {
+        this.mana = Math.max(0, Math.min(maxMana, mana));
+    }
+
+    public int getMaxMana()
+    {
+        return maxMana;
+    }
+
+    /* 지능 증가 효과를 반영한 값 */
+    public int getIntelligence()
+    {
+        return (int) (baseIntelligence * (1 + effects.total(StatusEffect.Type.INTELLIGENCE_UP)));
+    }
+
+    public int getAgility()
+    {
+        return agility;
+    }
+}
