@@ -38,6 +38,13 @@ public class Battle
         return enemies;
     }
 
+    /* 전투 중 적을 뒤쪽에 추가한다 (소환). 전투 코드는 적 목록을 순회하는 동안
+       목록이 늘어날 수 있으니 인덱스로 돌거나 복사본을 써야 한다. */
+    public void addEnemy(Combatant enemy)
+    {
+        enemies.add(enemy);
+    }
+
     /* 가장 앞에 있는 살아 있는 적. 없으면 null */
     public Combatant frontEnemy()
     {
