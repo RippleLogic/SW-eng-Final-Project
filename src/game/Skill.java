@@ -25,6 +25,17 @@ public abstract class Skill
         return manaCost;
     }
 
+    public int getCooldownLeft()
+    {
+        return cooldownLeft;
+    }
+
+    /* 아군 한 명을 골라야 하는 스킬이면 true (UI가 대상 선택창을 띄운다) */
+    public boolean targetsAlly()
+    {
+        return false;
+    }
+
     public boolean canUse(PartyMember user)
     {
         return cooldownLeft == 0 && user.getMana() >= manaCost;

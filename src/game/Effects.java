@@ -13,6 +13,12 @@ public class Effects
         list.add(effect);
     }
 
+    /* 현재 걸려 있는 효과 목록 (UI 표시용, 읽기 전용) */
+    public List<StatusEffect> getAll()
+    {
+        return java.util.Collections.unmodifiableList(list);
+    }
+
     /* 같은 종류 효과의 비율 합 */
     public double total(StatusEffect.Type type)
     {

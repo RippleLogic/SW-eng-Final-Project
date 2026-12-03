@@ -12,6 +12,12 @@ public class Priest extends PartyMember
         addSkill(new Skill("치유", 30, 1)
         {
             @Override
+            public boolean targetsAlly()
+            {
+                return true;
+            }
+
+            @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 PartyMember ally = (PartyMember) target;

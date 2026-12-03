@@ -42,6 +42,12 @@ public class LightKnight extends PartyMember
         addSkill(new Skill("전술 지휘", 50, 3)
         {
             @Override
+            public boolean targetsAlly()
+            {
+                return true;
+            }
+
+            @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 ((PartyMember) target).receiveEffect(

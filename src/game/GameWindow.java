@@ -1,0 +1,594 @@
+package game;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.plaf.FontUIResource;
+
+/* 다키스트 던전 풍 전투 화면. 실행: java game.GameWindow */
+public class GameWindow extends JFrame
+{
+    private static final Color GOLD = new Color(0xE3B74D);
+    private static final Color GOLD_DIM = new Color(0x8F7436);
+    private static final Color PARCH = new Color(0xD8C9A3);
+    private static final Color PANEL = new Color(0x14100D);
+
+    private BattleSession session;
+    private PartyMember guardPick;
+    private Skill pendingSkill = null;
+
+    private final ScenePanel scene = new ScenePanel();
+    private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 14));
+    private final PortraitPanel portrait = new PortraitPanel();
+    private final JTextArea logArea = new JTextArea();
+    private final List<SkillButton> buttons = new ArrayList<>();
+    private final Timer enemyTimer = new Timer(850, e -> enemyTick());
+    private final Timer animTimer = new Timer(33, e ->
+    {
+        scene.repaint();
+        portrait.repaint();
+    });
+
+    public GameWindow()
+    {
+        super("파티 전투");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        getContentPane().setBackground(PANEL);
+
+        // 상단 막대
+        JButton restart = new JButton("새 전투");
+        restart.setFocusable(false);
+        restart.setForeground(GOLD);
+        restart.setBackground(new Color(0x2A211B));
+        restart.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
+        restart.addActionListener(e -> newBattle());
+        JPanel top = new JPanel(new BorderLayout());
+        top.setBackground(PANEL);
+        top.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        top.add(restart, BorderLayout.EAST);
+
+        // 하단 HUD: 초상화 | 스킬바 | 로그
+        skillBar.setOpaque(false);
+        logArea.setEditable(false);
+        logArea.setLineWrap(true);
+        logArea.setWrapStyleWord(true);
+        logArea.setBackground(new Color(0x0E0A08));
+        logArea.setForeground(new Color(0xCDBF9B));
+        logArea.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+        JScrollPane logScroll = new JScrollPane(logArea);
+        logScroll.setPreferredSize(new Dimension(200, 0));
+        logScroll.setBorder(BorderFactory.createLineBorder(new Color(0x3A2E24)));
+
+        JPanel hud = new JPanel(new BorderLayout(8, 0));
+        hud.setBackground(PANEL);
+        hud.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(2, 0, 0, 0, GOLD_DIM),
+                BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+        hud.setPreferredSize(new Dimension(0, 190));
+        hud.add(portrait, BorderLayout.WEST);
+        hud.add(skillBar, BorderLayout.CENTER);
+        hud.add(logScroll, BorderLayout.EAST);
+
+        add(top, BorderLayout.NORTH);
+        add(scene, BorderLayout.CENTER);
+        add(hud, BorderLayout.SOUTH);
+        setSize(1240, 830);
+        setMinimumSize(new Dimension(1100, 740));
+        setLocationRelativeTo(null);
+
+        scene.setListener(ally ->
+        {
+            Skill skill = pendingSkill;
+            if (skill != null)
+            {
+                perform(() -> session.useSkill(skill, ally));
+            }
+        });
+        installKeys();
+        animTimer.start();
+    }
+
+    private void installKeys()
+    {
+        javax.swing.InputMap in = getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        javax.swing.ActionMap act = getRootPane().getActionMap();
+        for (int i = 0; i < 6; i++)
+        {
+            int idx = i;
+            in.put(KeyStroke.getKeyStroke(KeyEvent.VK_1 + i, 0), "slot" + i);
+            act.put("slot" + i, new AbstractAction()
+            {
+                @Override
+                public void actionPerformed(ActionEvent e)
+                {
+                    if (idx < buttons.size())
+                    {
+                        buttons.get(idx).trigger();
+                    }
+                }
+            });
+        }
+        in.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cancel");
+        act.put("cancel", new AbstractAction()
+        {
+            @Override
+            public void actionPerformed(ActionEvent e)
+            {
+                cancelTargeting();
+            }
+        });
+    }
+
+    /* ---- 전투 시작 ---- */
+
+    private void newBattle()
+    {
+        String[] names = { "사제", "기사" };
+        int pick = JOptionPane.showOptionDialog(this,
+                "팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
+                "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+        startBattle(pick == 1 ? 1 : 0);
+    }
+
+    /* guardIndex: 0 = 사제, 1 = 기사 */
+    void startBattle(int guardIndex)
+    {
+        enemyTimer.stop();
+        logArea.setText("");
+        pendingSkill = null;
+
+        Paladin paladin = new Paladin("팔라딘");
+        Priest priest = new Priest("사제");
+        LightKnight knight = new LightKnight("기사");
+        guardPick = guardIndex == 1 ? knight : priest;
+        paladin.guard(guardPick);
+
+        List<PartyMember> allies = new ArrayList<>(List.of(paladin, priest, knight));
+        List<Monster> monsters = new ArrayList<>(List.of(
+                new Monster("슬라임", 80, 10, 14),
+                new Monster("고블린", 100, 15, 20),
+                new Monster("오크", 130, 25, 28)));
+
+        session = new BattleSession(allies, monsters, this::appendLog);
+        appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");
+        scene.setSession(session);
+        refreshHud();
+        proceed();
+    }
+
+    /* ---- 행동 처리 ---- */
+
+    private void perform(Runnable action)
+    {
+        cancelTargeting();
+        Map<Combatant, int[]> before = snapshot();
+        action.run();
+        spawnChanges(before, snapshot());
+        refreshHud();
+        proceed();
+    }
+
+    private void onSkill(Skill skill)
+    {
+        if (skill.targetsAlly())
+        {
+            pendingSkill = skill;
+            scene.setTargeting(true, "[" + skill.getName() + "]  대상 아군을 선택하세요  (Esc: 취소)");
+        }
+        else
+        {
+            perform(() -> session.useSkill(skill, null));
+        }
+    }
+
+    private void cancelTargeting()
+    {
+        pendingSkill = null;
+        scene.setTargeting(false, null);
+    }
+
+    private void proceed()
+    {
+        switch (session.getPhase())
+        {
+            case ENEMY:
+                enemyTimer.restart();
+                break;
+            case OVER:
+                if (session.isVictory())
+                {
+                    scene.setBanner("승  리", GOLD);
+                }
+                else
+                {
+                    scene.setBanner("전  멸", new Color(0xB5322B));
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void enemyTick()
+    {
+        Map<Combatant, int[]> before = snapshot();
+        boolean more = session.enemyStep();
+        spawnChanges(before, snapshot());
+        refreshHud();
+        if (!more)
+        {
+            enemyTimer.stop();
+            proceed();
+        }
+    }
+
+    /* ---- 변화 -> 떠오르는 숫자 ---- */
+
+    private Map<Combatant, int[]> snapshot()
+    {
+        Map<Combatant, int[]> map = new HashMap<>();
+        for (PartyMember p : session.getAllies())
+        {
+            map.put(p, new int[] { p.getHealthPoint(), p.getArmor(), p.getMana() });
+        }
+        for (Monster m : session.getMonsters())
+        {
+            map.put(m, new int[] { m.getHealth(), m.getArmor(), 0 });
+        }
+        return map;
+    }
+
+    private void spawnChanges(Map<Combatant, int[]> before, Map<Combatant, int[]> after)
+    {
+        Color red = new Color(0xFF4B3A);
+        Color grey = new Color(0xB8C4CE);
+        Color green = new Color(0x6FE07C);
+        Color steel = new Color(0x8FB8E8);
+        Color blue = new Color(0x5AA2F0);
+        for (Combatant c : before.keySet())
+        {
+            int[] b = before.get(c);
+            int[] a = after.get(c);
+            if (a[0] < b[0])
+            {
+                scene.floater(c, "-" + (b[0] - a[0]), red);
+                scene.hit(c);
+            }
+            else if (a[0] > b[0])
+            {
+                scene.floater(c, "+" + (a[0] - b[0]), green);
+            }
+            if (a[1] < b[1])
+            {
+                scene.floater(c, "-" + (b[1] - a[1]), grey);
+                scene.hit(c);
+            }
+            else if (a[1] > b[1])
+            {
+                scene.floater(c, "+" + (a[1] - b[1]), steel);
+            }
+            if (a[2] > b[2])
+            {
+                scene.floater(c, "+" + (a[2] - b[2]) + " MP", blue);
+            }
+        }
+    }
+
+    /* ---- HUD ---- */
+
+    private void appendLog(String message)
+    {
+        logArea.append(message + "\n");
+        logArea.setCaretPosition(logArea.getDocument().getLength());
+    }
+
+    private void refreshHud()
+    {
+        buttons.clear();
+        skillBar.removeAll();
+        PartyMember m = session.current();
+        if (m == null)
+        {
+            JLabel l = new JLabel(session.getPhase() == BattleSession.Phase.OVER
+                    ? "전투가 끝났습니다. 위쪽의 '새 전투'로 다시 시작하세요." : "적이 행동 중...");
+            l.setForeground(PARCH);
+            l.setFont(new Font("Batang", Font.BOLD, 18));
+            skillBar.add(Box.createVerticalStrut(90));
+            skillBar.add(l);
+        }
+        else
+        {
+            Combatant front = session.frontEnemy();
+            addButton(new SkillButton("공격", "-> " + (front != null ? front.getName() : "-"),
+                    new Color(0xB5322B), true, "선두 적을 공격한다 (힘만큼 피해)",
+                    () -> perform(session::basicAttack)));
+            for (Skill s : m.getSkills())
+            {
+                String sub = "MP " + s.getManaCost() + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");
+                boolean ok = s.canUse(m);
+                String tip = ok ? "마나 " + s.getManaCost() + " 소모"
+                        : (m.getMana() < s.getManaCost() ? "마나가 부족합니다" : "쿨타임 중입니다");
+                addButton(new SkillButton(s.getName(), sub, GOLD_DIM, ok, tip, () -> onSkill(s)));
+            }
+            skillBar.add(Box.createHorizontalStrut(8));
+            int cd = session.getCombinedCooldown();
+            addButton(new SkillButton("합동공격", session.canCombine() ? "전원 공격" : (cd > 0 ? "쿨 " + cd : "첫 행동만"),
+                    new Color(0x7A4FA8), session.canCombine(),
+                    "라운드 시작 시에만 사용 가능. 아군 전원이 선두 적을 공격하고 라운드를 마친다.",
+                    () -> perform(session::combinedAttack)));
+            addButton(new SkillButton("턴 넘기기", "", new Color(0x666666), true, "아무것도 하지 않고 턴을 넘긴다",
+                    () -> perform(session::skipTurn)));
+        }
+        skillBar.revalidate();
+        skillBar.repaint();
+    }
+
+    private void addButton(SkillButton b)
+    {
+        buttons.add(b);
+        b.setKey(buttons.size());
+        skillBar.add(b);
+    }
+
+    /* 스킬 버튼: 어두운 사각 슬롯 + 둥근 아이콘 + 단축키 번호 */
+    private static class SkillButton extends JComponent
+    {
+        private final String title;
+        private final String sub;
+        private final Color ring;
+        private final boolean enabled;
+        private final Runnable action;
+        private boolean hover = false;
+        private int key = 0;
+
+        SkillButton(String title, String sub, Color ring, boolean enabled, String tip, Runnable action)
+        {
+            this.title = title;
+            this.sub = sub;
+            this.ring = ring;
+            this.enabled = enabled;
+            this.action = action;
+            setPreferredSize(new Dimension(82, 108));
+            setToolTipText(tip);
+            addMouseListener(new MouseAdapter()
+            {
+                @Override
+                public void mouseEntered(MouseEvent e)
+                {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e)
+                {
+                    hover = false;
+                    repaint();
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e)
+                {
+                    trigger();
+                }
+            });
+        }
+
+        void setKey(int key)
+        {
+            this.key = key;
+        }
+
+        void trigger()
+        {
+            if (enabled)
+            {
+                action.run();
+            }
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0)
+        {
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
+            g.setPaint(new GradientPaint(0, 0, new Color(0x2E241D), 0, h, new Color(0x120E0B)));
+            g.fill(new RoundRectangle2D.Float(0, 0, w - 1, h - 1, 8, 8));
+            g.setColor(!enabled ? new Color(0x3A3029) : (hover ? new Color(0xF2D27A) : GOLD_DIM));
+            g.setStroke(new java.awt.BasicStroke(hover && enabled ? 3f : 2f));
+            g.draw(new RoundRectangle2D.Float(1, 1, w - 3, h - 3, 8, 8));
+
+            // 아이콘: 이름의 첫 글자를 둥근 틀에 넣는다
+            g.setColor(new Color(0x0C0908));
+            g.fill(new Ellipse2D.Float(w / 2f - 25, 12, 50, 50));
+            g.setColor(enabled ? ring : ring.darker().darker());
+            g.setStroke(new java.awt.BasicStroke(3f));
+            g.draw(new Ellipse2D.Float(w / 2f - 25, 12, 50, 50));
+            g.setFont(new Font("Batang", Font.BOLD, 26));
+            FontMetrics fm = g.getFontMetrics();
+            String glyph = title.substring(0, 1);
+            g.setColor(enabled ? new Color(0xEBDDB5) : new Color(0x6A6252));
+            g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 45);
+
+            g.setFont(new Font("Malgun Gothic", Font.BOLD, 12));
+            fm = g.getFontMetrics();
+            g.setColor(enabled ? PARCH : new Color(0x7A7260));
+            g.drawString(title, (w - fm.stringWidth(title)) / 2, 80);
+            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 11));
+            fm = g.getFontMetrics();
+            g.setColor(enabled ? new Color(0x9FB7D6) : new Color(0x666C75));
+            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, 96);
+
+            g.setFont(new Font("Malgun Gothic", Font.BOLD, 11));
+            g.setColor(GOLD);
+            g.drawString(String.valueOf(key), 8, 17);
+
+            if (!enabled)
+            {
+                g.setColor(new Color(0, 0, 0, 110));
+                g.fill(new RoundRectangle2D.Float(0, 0, w - 1, h - 1, 8, 8));
+            }
+            g.dispose();
+        }
+    }
+
+    /* 왼쪽 초상화 패널: 지금 행동하는 캐릭터의 상반신과 능력치 */
+    private class PortraitPanel extends JPanel
+    {
+        PortraitPanel()
+        {
+            setPreferredSize(new Dimension(270, 0));
+            setBackground(new Color(0x0E0A08));
+            setBorder(BorderFactory.createLineBorder(new Color(0x3A2E24)));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0)
+        {
+            super.paintComponent(g0);
+            if (session == null)
+            {
+                return;
+            }
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            Combatant c = session.current();
+            if (c == null)
+            {
+                c = session.getLastEnemy();
+            }
+            if (c == null)
+            {
+                g.dispose();
+                return;
+            }
+            // 초상화
+            Graphics2D f = (Graphics2D) g.create();
+            f.setClip(4, 4, 130, getHeight() - 8);
+            f.translate(68, getHeight() - 8);
+            double sc = 0.78;
+            boolean ally = c instanceof PartyMember;
+            f.scale(ally ? sc : -sc, sc);
+            Figures.draw(f, c, System.currentTimeMillis());
+            f.dispose();
+
+            int x = 142;
+            int y = 30;
+            g.setFont(new Font("Batang", Font.BOLD, 22));
+            g.setColor(GOLD);
+            g.drawString(c.getName(), x, y);
+            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+            g.setColor(PARCH);
+            y += 24;
+            if (c instanceof PartyMember)
+            {
+                PartyMember p = (PartyMember) c;
+                g.drawString("체력   " + p.getHealthPoint() + " / " + p.getMaxHealth(), x, y);
+                y += 19;
+                g.drawString("방어도 " + p.getArmor() + " / " + p.getMaxArmor(), x, y);
+                y += 19;
+                g.drawString("마나   " + p.getMana() + " / " + p.getMaxMana(), x, y);
+                y += 19;
+                g.drawString("힘 " + p.getStrength() + "   지능 " + p.getIntelligence(), x, y);
+                y += 19;
+                g.drawString("민첩 " + p.getAgility(), x, y);
+            }
+            else
+            {
+                Monster m = (Monster) c;
+                g.drawString("체력   " + m.getHealth() + " / " + m.getMaxHealth(), x, y);
+                y += 19;
+                g.drawString("방어도 " + m.getArmor() + " / " + m.getMaxArmor(), x, y);
+                y += 19;
+                g.drawString("공격력 " + m.getAttack(), x, y);
+            }
+            y += 22;
+            g.setColor(new Color(0xB9A98A));
+            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+            String fx = "상태: " + BattleSession.effectsText(c);
+            g.drawString(fx.length() > 16 ? fx.substring(0, 15) + "…" : fx, x, y);
+            g.dispose();
+        }
+    }
+
+    /* ---- 실행 ---- */
+
+    static void installLook()
+    {
+        try
+        {
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+        }
+        catch (Exception ignored)
+        {
+        }
+        Font font = new Font("Malgun Gothic", Font.PLAIN, 13);
+        for (Object key : Collections.list(UIManager.getDefaults().keys()))
+        {
+            if (UIManager.get(key) instanceof Font)
+            {
+                UIManager.put(key, new FontUIResource(font));
+            }
+        }
+        // 대화상자도 어둡게
+        Color dark = new Color(0x1B1511);
+        UIManager.put("OptionPane.background", dark);
+        UIManager.put("Panel.background", dark);
+        UIManager.put("OptionPane.messageForeground", PARCH);
+        UIManager.put("Label.foreground", PARCH);
+        UIManager.put("Button.background", new Color(0x2E241D));
+        UIManager.put("Button.foreground", GOLD);
+        UIManager.put("Button.select", new Color(0x3B2E24));
+        UIManager.put("ToolTip.background", new Color(0x1B1511));
+        UIManager.put("ToolTip.foreground", PARCH);
+    }
+
+    public static void main(String[] args)
+    {
+        SwingUtilities.invokeLater(() ->
+        {
+            installLook();
+            GameWindow w = new GameWindow();
+            w.setVisible(true);
+            w.newBattle();
+        });
+    }
+}

@@ -25,6 +25,12 @@ public class Paladin extends PartyMember
         addSkill(new Skill("지혜의 가호", 30, 3)
         {
             @Override
+            public boolean targetsAlly()
+            {
+                return true;
+            }
+
+            @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 ((PartyMember) target).receiveEffect(

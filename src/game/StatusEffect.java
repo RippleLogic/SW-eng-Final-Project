@@ -34,6 +34,28 @@ public class StatusEffect
         return value;
     }
 
+    public int getTurnsLeft()
+    {
+        return turnsLeft;
+    }
+
+    /* UI 표시용 이름. 예: "기절(1턴)", "지능 +50%(2턴)" */
+    public String label()
+    {
+        long pct = Math.round(value * 100);
+        String text;
+        switch (type)
+        {
+            case STUN:            text = "기절"; break;
+            case ATTACK_DOWN:     text = "공격 -" + pct + "%"; break;
+            case ATTACK_NULLIFY:  text = "공격 무효"; break;
+            case INTELLIGENCE_UP: text = "지능 +" + pct + "%"; break;
+            case DAMAGE_UP:       text = "피해 +" + pct + "%"; break;
+            default:              text = "스킬 강화 +" + pct + "%"; break;
+        }
+        return text + "(" + turnsLeft + "턴)";
+    }
+
     public boolean isDebuff()
     {
         return type == Type.STUN || type == Type.ATTACK_DOWN || type == Type.ATTACK_NULLIFY;
