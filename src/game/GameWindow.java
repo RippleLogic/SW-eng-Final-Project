@@ -46,6 +46,13 @@ public class GameWindow extends JFrame
     private static final Color GOLD_DIM = new Color(0x8F7436);
     private static final Color PARCH = new Color(0xD8C9A3);
     private static final Color PANEL = new Color(0x14100D);
+    private static final Font GLYPH = new Font("Batang", Font.BOLD, 26);
+    private static final Font NAME = new Font("Batang", Font.BOLD, 22);
+    private static final Font BUTTON_TITLE = new Font("Malgun Gothic", Font.BOLD, 12);
+    private static final Font BUTTON_SUB = new Font("Malgun Gothic", Font.PLAIN, 11);
+    private static final Font BUTTON_KEY = new Font("Malgun Gothic", Font.BOLD, 11);
+    private static final Font STAT = new Font("Malgun Gothic", Font.PLAIN, 13);
+    private static final Font STATE = new Font("Malgun Gothic", Font.PLAIN, 12);
 
     private BattleSession session;
     private PartyMember guardPick;
@@ -59,6 +66,10 @@ public class GameWindow extends JFrame
     private final Timer enemyTimer = new Timer(850, e -> enemyTick());
     private final Timer animTimer = new Timer(33, e ->
     {
+        if ((getExtendedState() & ICONIFIED) != 0)
+        {
+            return;     // 최소화 중에는 다시 그리지 않는다
+        }
         scene.repaint();
         portrait.repaint();
     });
@@ -441,22 +452,22 @@ public class GameWindow extends JFrame
             g.setColor(enabled ? ring : ring.darker().darker());
             g.setStroke(new java.awt.BasicStroke(3f));
             g.draw(new Ellipse2D.Float(w / 2f - 25, 12, 50, 50));
-            g.setFont(new Font("Batang", Font.BOLD, 26));
+            g.setFont(GLYPH);
             FontMetrics fm = g.getFontMetrics();
             String glyph = title.substring(0, 1);
             g.setColor(enabled ? new Color(0xEBDDB5) : new Color(0x6A6252));
             g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 45);
 
-            g.setFont(new Font("Malgun Gothic", Font.BOLD, 12));
+            g.setFont(BUTTON_TITLE);
             fm = g.getFontMetrics();
             g.setColor(enabled ? PARCH : new Color(0x7A7260));
             g.drawString(title, (w - fm.stringWidth(title)) / 2, 80);
-            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 11));
+            g.setFont(BUTTON_SUB);
             fm = g.getFontMetrics();
             g.setColor(enabled ? new Color(0x9FB7D6) : new Color(0x666C75));
             g.drawString(sub, (w - fm.stringWidth(sub)) / 2, 96);
 
-            g.setFont(new Font("Malgun Gothic", Font.BOLD, 11));
+            g.setFont(BUTTON_KEY);
             g.setColor(GOLD);
             g.drawString(String.valueOf(key), 8, 17);
 
@@ -512,10 +523,10 @@ public class GameWindow extends JFrame
 
             int x = 142;
             int y = 30;
-            g.setFont(new Font("Batang", Font.BOLD, 22));
+            g.setFont(NAME);
             g.setColor(GOLD);
             g.drawString(c.getName(), x, y);
-            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+            g.setFont(STAT);
             g.setColor(PARCH);
             y += 24;
             if (c instanceof PartyMember)
@@ -542,7 +553,7 @@ public class GameWindow extends JFrame
             }
             y += 22;
             g.setColor(new Color(0xB9A98A));
-            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+            g.setFont(STATE);
             String fx = "상태: " + BattleSession.effectsText(c);
             g.drawString(fx.length() > 16 ? fx.substring(0, 15) + "…" : fx, x, y);
             g.dispose();

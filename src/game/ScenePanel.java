@@ -14,14 +14,17 @@ import java.awt.Point;
 import java.awt.RadialGradientPaint;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Transparency;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.swing.JPanel;
 import javax.swing.ToolTipManager;
@@ -61,6 +64,12 @@ class ScenePanel extends JPanel
     private static final Font UI = new Font("Malgun Gothic", Font.PLAIN, 12);
     private static final Font UI_BOLD = new Font("Malgun Gothic", Font.BOLD, 13);
     private static final Font NUM = new Font("Malgun Gothic", Font.BOLD, 10);
+    private static final Font FLOAT = new Font("Batang", Font.BOLD, 30);
+    private static final int PILLAR_STEP = 240;
+
+    // 변하지 않는 그림은 한 번만 그려 두고 재사용한다
+    private BufferedImage backdrop = null;
+    private BufferedImage vignette = null;
 
     private BattleSession session;
     private boolean targeting = false;
@@ -288,54 +297,46 @@ class ScenePanel extends JPanel
         g.dispose();
     }
 
+    /* 화면 배율에 맞춘 크기의 이미지를 돌려준다. 크기가 바뀐 경우에만 painter로 새로 그린다. */
+    private BufferedImage cached(BufferedImage old, Graphics2D g, int w, int h, int transparency,
+                                 Consumer<Graphics2D> painter)
+    {
+        int pw = Math.max(1, (int) Math.round(w * g.getTransform().getScaleX()));
+        int ph = Math.max(1, (int) Math.round(h * g.getTransform().getScaleY()));
+        if (old != null && old.getWidth() == pw && old.getHeight() == ph)
+        {
+            return old;
+        }
+        BufferedImage image = g.getDeviceConfiguration().createCompatibleImage(pw, ph, transparency);
+        Graphics2D ig = image.createGraphics();
+        ig.setRenderingHints(g.getRenderingHints());
+        ig.scale(pw / (double) w, ph / (double) h);
+        painter.accept(ig);
+        ig.dispose();
+        return image;
+    }
+
     private void paintBackground(Graphics2D g, int w, int h, long now)
     {
         int gy = groundY();
-        g.setPaint(new GradientPaint(0, 0, new Color(0x070504), 0, gy, new Color(0x2A1E17)));
-        g.fillRect(0, 0, w, gy);
-        g.setPaint(new GradientPaint(0, gy, new Color(0x1C1510), 0, h, new Color(0x080605)));
-        g.fillRect(0, gy, w, h - gy);
+        backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h));
+        g.drawImage(backdrop, 0, 0, w, h, null);
 
-        // 기둥과 아치
-        int step = 240;
-        for (int x = 40, k = 0; x < w + step; x += step, k++)
+        // 횃불 (기둥 두 개마다 하나)
+        for (int x = 40; x < w + PILLAR_STEP; x += PILLAR_STEP * 2)
         {
-            g.setColor(new Color(0x15100C));
-            g.fillRect(x - 24, 0, 48, gy);
-            g.setColor(new Color(0x2B2019));
-            g.fillRect(x - 24, 0, 5, gy);
-            g.setColor(new Color(0x15100C));
-            g.setStroke(new BasicStroke(16f));
-            g.draw(new Arc2D.Double(x + 24, -70, step - 48, 260, 0, 180, Arc2D.OPEN));
-            g.setColor(new Color(0x2B2019));
-            g.setStroke(new BasicStroke(3f));
-            g.draw(new Arc2D.Double(x + 24, -62, step - 48, 260, 0, 180, Arc2D.OPEN));
-
-            if (k % 2 == 0)
-            {
-                // 횃불
-                double flick = 0.85 + 0.15 * Math.sin(now / 90.0 + x);
-                int ty = (int) (gy * 0.36);
-                float r = (float) (150 * flick);
-                g.setPaint(new RadialGradientPaint(x + 30, ty, r, new float[] { 0f, 1f },
-                        new Color[] { new Color(255, 150, 50, 95), new Color(255, 120, 30, 0) }));
-                g.fill(new Ellipse2D.Float(x + 30 - r, ty - r, r * 2, r * 2));
-                g.setColor(new Color(0x3A2A1C));
-                g.fillRect(x + 27, ty, 6, 30);
-                g.setColor(new Color(255, (int) (170 * flick), 60));
-                g.fillOval(x + 22, ty - 20, 16, 26);
-                g.setColor(new Color(255, 230, 150));
-                g.fillOval(x + 26, ty - 10, 8, 14);
-            }
-        }
-        g.setStroke(new BasicStroke(1f));
-
-        // 바닥 선
-        g.setColor(new Color(0, 0, 0, 90));
-        for (int i = 1; i <= 5; i++)
-        {
-            int y = gy + (int) ((h - gy) * Math.pow(i / 5.0, 1.7));
-            g.drawLine(0, y, w, y);
+            double flick = 0.85 + 0.15 * Math.sin(now / 90.0 + x);
+            int ty = (int) (gy * 0.36);
+            float r = (float) (150 * flick);
+            g.setPaint(new RadialGradientPaint(x + 30, ty, r, new float[] { 0f, 1f },
+                    new Color[] { new Color(255, 150, 50, 95), new Color(255, 120, 30, 0) }));
+            g.fill(new Ellipse2D.Float(x + 30 - r, ty - r, r * 2, r * 2));
+            g.setColor(new Color(0x3A2A1C));
+            g.fillRect(x + 27, ty, 6, 30);
+            g.setColor(new Color(255, (int) (170 * flick), 60));
+            g.fillOval(x + 22, ty - 20, 16, 26);
+            g.setColor(new Color(255, 230, 150));
+            g.fillOval(x + 26, ty - 10, 8, 14);
         }
         // 안개
         for (int k = 0; k < 3; k++)
@@ -346,12 +347,50 @@ class ScenePanel extends JPanel
         }
     }
 
+    /* 움직이지 않는 배경: 벽, 바닥, 기둥과 아치 */
+    private void paintBackdrop(Graphics2D g, int w, int h)
+    {
+        int gy = groundY();
+        g.setPaint(new GradientPaint(0, 0, new Color(0x070504), 0, gy, new Color(0x2A1E17)));
+        g.fillRect(0, 0, w, gy);
+        g.setPaint(new GradientPaint(0, gy, new Color(0x1C1510), 0, h, new Color(0x080605)));
+        g.fillRect(0, gy, w, h - gy);
+
+        // 기둥과 아치
+        for (int x = 40; x < w + PILLAR_STEP; x += PILLAR_STEP)
+        {
+            g.setColor(new Color(0x15100C));
+            g.fillRect(x - 24, 0, 48, gy);
+            g.setColor(new Color(0x2B2019));
+            g.fillRect(x - 24, 0, 5, gy);
+            g.setColor(new Color(0x15100C));
+            g.setStroke(new BasicStroke(16f));
+            g.draw(new Arc2D.Double(x + 24, -70, PILLAR_STEP - 48, 260, 0, 180, Arc2D.OPEN));
+            g.setColor(new Color(0x2B2019));
+            g.setStroke(new BasicStroke(3f));
+            g.draw(new Arc2D.Double(x + 24, -62, PILLAR_STEP - 48, 260, 0, 180, Arc2D.OPEN));
+        }
+        g.setStroke(new BasicStroke(1f));
+
+        // 바닥 선
+        g.setColor(new Color(0, 0, 0, 90));
+        for (int i = 1; i <= 5; i++)
+        {
+            int y = gy + (int) ((h - gy) * Math.pow(i / 5.0, 1.7));
+            g.drawLine(0, y, w, y);
+        }
+    }
+
     private void paintVignette(Graphics2D g, int w, int h)
     {
-        float radius = Math.max(w, h) * 0.75f;
-        g.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
-                new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
-        g.fillRect(0, 0, w, h);
+        vignette = cached(vignette, g, w, h, Transparency.TRANSLUCENT, ig ->
+        {
+            float radius = Math.max(w, h) * 0.75f;
+            ig.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
+                    new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
+            ig.fillRect(0, 0, w, h);
+        });
+        g.drawImage(vignette, 0, 0, w, h, null);
     }
 
     private void paintUnit(Graphics2D g, Combatant c, long now)
@@ -559,7 +598,7 @@ class ScenePanel extends JPanel
     private void paintFloaters(Graphics2D g, long now)
     {
         floaters.removeIf(f -> now - f.born > 1300);
-        g.setFont(new Font("Batang", Font.BOLD, 30));
+        g.setFont(FLOAT);
         float s = scale();
         for (Floater f : floaters)
         {
