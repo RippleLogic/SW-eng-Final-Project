@@ -58,6 +58,12 @@ public abstract class Skill
     /* target은 대상을 고르는 스킬에서만 쓴다 (아군 대상 스킬은 PartyMember) */
     protected abstract void apply(PartyMember user, Battle battle, Combatant target);
 
+    /* 전투가 끝나면 쿨타임을 처음 상태로 돌린다 */
+    void resetCooldown()
+    {
+        cooldownLeft = 0;
+    }
+
     void tickCooldown()
     {
         if (cooldownLeft > 0)

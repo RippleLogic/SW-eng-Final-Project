@@ -187,6 +187,28 @@ public class JobTest
         priest.endTurn();
         check("기사 패시브: 1턴 뒤 임시 방어도 사라짐", priest.getTempArmor() == 0 && knight.getTempArmor() == 60);
 
+        // --- 전투 종료 정리: 쿨타임 초기화, 임시 방어도 제거, 체력·방어도·마나 유지 ---
+        reset();
+        battle.start();
+        Skill used = paladin.getSkills().get(0);
+        used.use(paladin, battle, null);
+        paladin.grantTempArmor(30, 1);
+        paladin.endBattle();
+        check("전투 종료: 스킬 쿨타임 초기화", used.canUse(paladin));
+        check("전투 종료: 임시 방어도 제거", paladin.getTempArmor() == 0);
+        check("전투 종료: 체력, 방어도, 마나는 그대로",
+                paladin.getHealthPoint() == 10 && paladin.getArmor() == 90 && paladin.getMana() == 80);
+
+        reset();
+        battle.start();
+        knight.takeDamage(1);
+        knight.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1)); // 사제 패시브 발동
+        priest.endBattle();
+        battle.start();
+        knight.takeDamage(1);
+        knight.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        check("전투 종료: 사제 패시브 쿨타임도 초기화", !knight.isStunned());
+
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)
         {

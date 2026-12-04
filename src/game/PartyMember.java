@@ -164,6 +164,20 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         }
     }
 
+    /* 전투가 끝날 때 한 번 호출한다. 그 전투에서만 쓰는 상태를 정리한다.
+       스킬 쿨타임은 처음으로, 임시 방어도는 없앤다. 체력, 방어도, 마나는 다음 스테이지로 이어진다.
+       직업에 전투마다 초기화할 값이 더 있으면 오버라이딩해서 super.endBattle()과 함께 처리한다. */
+    public void endBattle()
+    {
+        for (Skill s : skills)
+        {
+            s.resetCooldown();
+        }
+        tempArmor = 0;
+        tempArmorTurns = 0;
+        protector = null;
+    }
+
     /* ---- 스킬 / 전투 ---- */
 
     protected void addSkill(Skill skill)

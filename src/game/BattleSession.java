@@ -370,6 +370,14 @@ public class BattleSession
         {
             phase = Phase.OVER;
             victory = enemiesDead;
+            for (PartyMember p : allies)
+            {
+                if (p.getTempArmor() > 0)
+                {
+                    emit(BattleEvent.Type.TEMP_ARMOR_CHANGED, null, p.getName(), null, 0, p.getTempArmor(), 0);
+                }
+                p.endBattle();
+            }
             emit(BattleEvent.Type.BATTLE_END, null, null, victory ? "VICTORY" : "DEFEAT", 0, 0, 0);
             return true;
         }

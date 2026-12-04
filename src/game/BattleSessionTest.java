@@ -295,6 +295,38 @@ public class BattleSessionTest
         kn.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
         check("패시브 이벤트: 사제가 기사의 디버프를 해제", passives.contains("사제/기사/0") && !kn.isStunned());
 
+        // --- 전투가 끝나면 임시 방어도가 사라진다 ---
+        BattleSession s13 = session(mobs(new EliteMob1()), true);
+        s13.combinedAttack(); // 합동공격으로 정예(체력 80, 방어도 10)를 처치: 40+20+20
+        check("전투 종료: 합동공격으로 승리", s13.getPhase() == BattleSession.Phase.OVER && s13.isVictory());
+        check("전투 종료: 임시 방어도가 남지 않는다",
+                s13.getAllies().stream().allMatch(p -> p.getTempArmor() == 0));
+        List<BattleEvent> e13 = s13.getEvents();
+        int gain = -1;
+        int lose = -1;
+        int endAt = -1;
+        for (int i = 0; i < e13.size(); i++)
+        {
+            BattleEvent x = e13.get(i);
+            if (x.getType() == BattleEvent.Type.TEMP_ARMOR_CHANGED && x.getTarget().equals("팔라딘"))
+            {
+                if (x.getTo() > x.getFrom())
+                {
+                    gain = i;
+                }
+                else
+                {
+                    lose = i;
+                }
+            }
+            if (x.getType() == BattleEvent.Type.BATTLE_END)
+            {
+                endAt = i;
+            }
+        }
+        check("전투 종료: 임시 방어도 20->0 이벤트가 전투 끝 이벤트보다 앞에 나온다",
+                gain >= 0 && lose > gain && lose < endAt);
+
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)
         {

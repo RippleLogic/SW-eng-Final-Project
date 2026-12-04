@@ -75,6 +75,13 @@ public class Priest extends PartyMember
     }
 
     @Override
+    public void endBattle()
+    {
+        passiveCooldown = 0;
+        super.endBattle();
+    }
+
+    @Override
     public void endTurn()
     {
         if (passiveCooldown > 0)
