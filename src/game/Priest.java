@@ -65,6 +65,10 @@ public class Priest extends PartyMember
             return false;
         }
         passiveCooldown = 3;
+        if (battle != null)
+        {
+            battle.passiveTriggered(this, "피해 직후의 디버프 해제", victim.getName(), 0);
+        }
         return true;
     }
 

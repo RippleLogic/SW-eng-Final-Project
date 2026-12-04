@@ -233,6 +233,61 @@ public class BattleSessionTest
         }
         check("이벤트: 기절한 아군의 차례는 TURN_SKIPPED", skipped);
 
+        // --- 직업 스킬이 전투 진행 안에서 이벤트로 남는다 ---
+        BattleSession s11 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        s11.useSkill(s11.current().getSkills().get(0), null); // 팔라딘 방패 강타
+        boolean skillEvent = false;
+        boolean stunEffect = false;
+        boolean manaDrop = false;
+        for (BattleEvent x : s11.getEvents())
+        {
+            skillEvent |= x.getType() == BattleEvent.Type.SKILL_USED && "방패 강타".equals(x.getDetail());
+            stunEffect |= x.getType() == BattleEvent.Type.EFFECTS_CHANGED && x.getTarget().equals("일반몹1")
+                    && x.getDetail().startsWith("기절");
+            manaDrop |= x.getType() == BattleEvent.Type.MANA_CHANGED && x.getFrom() == 100 && x.getTo() == 80;
+        }
+        check("스킬 이벤트: 방패 강타 사용, 선두 적 기절, 마나 100->80", skillEvent && stunEffect && manaDrop);
+        s11.enemyStep(); // 기절한 일반몹1의 차례
+        check("스킬 이벤트: 기절한 적은 차례를 건너뛴다(TURN_SKIPPED)",
+                s11.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.TURN_SKIPPED
+                        && x.getActor().equals("일반몹1")));
+
+        // --- 패시브 발동이 이벤트로 남는다 ---
+        // 기사 패시브: 합동공격 직후
+        BattleSession s12 = session(mobs(new NormalMob1(), new NormalMob3()), true);
+        s12.combinedAttack();
+        List<BattleEvent> e12 = s12.getEvents();
+        int combinedAt = -1;
+        int passiveAt = -1;
+        for (int i = 0; i < e12.size(); i++)
+        {
+            if (e12.get(i).getType() == BattleEvent.Type.COMBINED_ATTACK)
+            {
+                combinedAt = i;
+            }
+            if (e12.get(i).getType() == BattleEvent.Type.PASSIVE_TRIGGERED && e12.get(i).getActor().equals("기사"))
+            {
+                passiveAt = i;
+            }
+        }
+        check("패시브 이벤트: 기사 패시브는 합동공격 이벤트 뒤에 나온다", combinedAt >= 0 && passiveAt > combinedAt);
+
+        // 팔라딘 패시브, 사제 패시브: 전투 객체에서 직접
+        Paladin pal = new Paladin("팔라딘");
+        Priest pri = new Priest("사제");
+        LightKnight kn = new LightKnight("기사");
+        pal.guard(pri);
+        Battle direct = new Battle(new ArrayList<>(List.of(pal, pri, kn)), new ArrayList<Combatant>(List.of(new NormalMob1())));
+        List<String> passives = new ArrayList<>();
+        direct.setPassiveListener((owner, detail, target, value) ->
+                passives.add(owner.getName() + "/" + target + "/" + value));
+        direct.start();
+        pri.takeDamage(100); // 사제 방어도 10, 남은 90은 팔라딘이 대신 받음
+        check("패시브 이벤트: 팔라딘이 사제의 체력 피해 90을 대신 받음", passives.contains("팔라딘/사제/90"));
+        kn.takeDamage(1);
+        kn.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        check("패시브 이벤트: 사제가 기사의 디버프를 해제", passives.contains("사제/기사/0") && !kn.isStunned());
+
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)
         {

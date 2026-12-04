@@ -61,6 +61,10 @@ public class LightKnight extends PartyMember
     @Override
     public void onCombinedAttack(int damage)
     {
+        if (battle != null)
+        {
+            battle.passiveTriggered(this, "합동공격 피해량만큼 아군 방어도 회복", null, damage);
+        }
         int carry = 0;
         for (PartyMember ally : battle.getAllies())
         {

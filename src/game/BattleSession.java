@@ -47,6 +47,8 @@ public class BattleSession
         this.random = random;
         // 소환으로 적이 늘어나므로 수정 가능한 리스트로 둔다
         this.battle = new Battle(allies, new ArrayList<Combatant>(monsters));
+        battle.setPassiveListener((owner, detail, target, value) ->
+                emit(BattleEvent.Type.PASSIVE_TRIGGERED, owner.getName(), target, detail, value, 0, 0));
         battle.start();
         for (Monster m : monsters)
         {
@@ -412,13 +414,13 @@ public class BattleSession
         return map;
     }
 
-    /* header 이벤트를 먼저 남기고, action이 일으킨 변화를 이어서 남긴다 */
+    /* header 이벤트를 먼저 남기고, action이 일으킨 패시브 발동과 변화를 이어서 남긴다 */
     private void tracked(BattleEvent header, Runnable action)
     {
         Map<Combatant, Object[]> before = snapshot();
+        emit(header);          // 행동 이벤트가 먼저, 행동 중 발동한 패시브와 변화가 그 뒤에 이어진다
         action.run();
         Map<Combatant, Object[]> after = snapshot();
-        emit(header);
         for (Combatant c : after.keySet())
         {
             Object[] b = before.get(c);

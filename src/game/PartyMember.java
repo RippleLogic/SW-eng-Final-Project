@@ -66,6 +66,10 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         {
             if (protector != null && !protector.isDead())
             {
+                if (battle != null)
+                {
+                    battle.passiveTriggered(protector, "체력 피해를 대신 받음", getName(), overflow);
+                }
                 protector.takeDamage(overflow);
             }
             else

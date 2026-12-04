@@ -17,6 +17,7 @@ public final class BattleEvent
         WAIT,             // 아군이 턴을 넘김. actor
         COMBINED_ATTACK,  // 합동공격 시작
         MONSTER_ACT,      // 적의 행동. actor, detail = 행동 설명(intent)
+        PASSIVE_TRIGGERED, // 패시브 발동. actor = 패시브를 가진 아군, target = 영향받은 쪽(없으면 null), detail = 내용, value = 관련 수치
         HEALTH_CHANGED,   // 체력 변화. target, from -> to
         ARMOR_CHANGED,    // 방어도 변화. target, from -> to
         MANA_CHANGED,     // 마나 변화(아군만). target, from -> to
@@ -118,6 +119,8 @@ public final class BattleEvent
                 return "합동공격!";
             case MONSTER_ACT:
                 return actor + " [" + detail + "]";
+            case PASSIVE_TRIGGERED:
+                return "    " + actor + " 패시브: " + detail + (target != null ? " (" + target + ")" : "");
             case HEALTH_CHANGED:
                 return "    " + target + ": 체력 " + from + "->" + to;
             case ARMOR_CHANGED:

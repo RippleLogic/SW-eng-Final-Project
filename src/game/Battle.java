@@ -8,6 +8,13 @@ public class Battle
 {
     private final List<PartyMember> allies;
     private final List<Combatant> enemies;
+    private PassiveListener passiveListener = null;
+
+    /* 패시브가 발동했음을 전투 기록(BattleSession)에 알리는 창구 */
+    public interface PassiveListener
+    {
+        void triggered(PartyMember owner, String detail, String target, int value);
+    }
 
     public Battle(List<PartyMember> allies, List<Combatant> enemies)
     {
@@ -25,6 +32,21 @@ public class Battle
         for (PartyMember m : allies)
         {
             m.onBattleStart(this);
+        }
+    }
+
+    public void setPassiveListener(PassiveListener listener)
+    {
+        this.passiveListener = listener;
+    }
+
+    /* 패시브 발동을 알린다. 듣는 쪽이 없으면(단위 확인 등) 아무 일도 하지 않는다.
+       owner = 패시브를 가진 파티원, target = 영향을 받은 쪽 이름(없으면 null), value = 관련 수치(없으면 0) */
+    public void passiveTriggered(PartyMember owner, String detail, String target, int value)
+    {
+        if (passiveListener != null)
+        {
+            passiveListener.triggered(owner, detail, target, value);
         }
     }
 
