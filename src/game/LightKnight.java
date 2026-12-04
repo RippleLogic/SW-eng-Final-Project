@@ -30,11 +30,12 @@ public class LightKnight extends PartyMember
                 {
                     return;
                 }
-                int overflow = front.takeDamage(user.damageOf(user.getStrength() + user.getAgility()));
+                int damage = user.damageOf(user.getStrength() + user.getAgility());
+                int overflow = front.takeDamage(damage);
                 Combatant next = battle.enemyAfter(front);
                 if (overflow > 0 && next != null)
                 {
-                    next.takeDamage(overflow);
+                    next.takeDamage(damage); // 방어도를 넘으면 뒤의 적도 똑같은 피해를 입는다
                 }
             }
         });
@@ -56,25 +57,17 @@ public class LightKnight extends PartyMember
         });
     }
 
-    /* 패시브: 합동공격 성공 시 준 피해량만큼 아군 방어도를 회복시킨다.
-       최대 방어도를 넘친 양은 절반이 다음 아군에게 이어진다. */
+    /* 패시브: 합동공격 성공 시 준 피해량만큼의 방어도를 전체 아군에게 1턴 동안 부여한다 */
     @Override
     public void onCombinedAttack(int damage)
     {
-        if (battle != null)
-        {
-            battle.passiveTriggered(this, "합동공격 피해량만큼 아군 방어도 회복", null, damage);
-        }
-        int carry = 0;
+        battle.passiveTriggered(this, "합동공격 피해량만큼 전체 아군에게 1턴 방어도 부여", null, damage);
         for (PartyMember ally : battle.getAllies())
         {
-            if (ally.isDead())
+            if (!ally.isDead())
             {
-                continue;
+                ally.grantTempArmor(damage, 1);
             }
-            int give = damage + carry;
-            int gain = ally.recoverArmor(give);
-            carry = (give - gain) / 2;
         }
     }
 }

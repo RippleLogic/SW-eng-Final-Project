@@ -21,6 +21,7 @@ public final class BattleEvent
         HEALTH_CHANGED,   // 체력 변화. target, from -> to
         ARMOR_CHANGED,    // 방어도 변화. target, from -> to
         MANA_CHANGED,     // 마나 변화(아군만). target, from -> to
+        TEMP_ARMOR_CHANGED, // 기간이 있는 임시 방어도 변화(아군만). target, from -> to
         EFFECTS_CHANGED,  // 상태 효과 변화. target, detail = 변화 후 효과 목록 문장
         UNIT_APPEARED,    // 전투 중 새로 나타남(소환). target
         UNIT_DIED,        // 쓰러짐. target
@@ -125,6 +126,8 @@ public final class BattleEvent
                 return "    " + target + ": 체력 " + from + "->" + to;
             case ARMOR_CHANGED:
                 return "    " + target + ": 방어도 " + from + "->" + to;
+            case TEMP_ARMOR_CHANGED:
+                return "    " + target + ": 임시 방어도 " + from + "->" + to;
             case MANA_CHANGED:
                 return "    " + target + ": 마나 " + from + "->" + to;
             case EFFECTS_CHANGED:

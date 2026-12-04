@@ -271,6 +271,13 @@ public class BattleSessionTest
             }
         }
         check("패시브 이벤트: 기사 패시브는 합동공격 이벤트 뒤에 나온다", combinedAt >= 0 && passiveAt > combinedAt);
+        PartyMember pal12 = s12.getAllies().get(0);
+        check("임시 방어도: 합동공격 뒤 전체 아군에게 기사가 준 피해량(20)이 부여된다",
+                pal12.getTempArmor() == 20 && s12.getAllies().get(1).getTempArmor() == 20
+                && s12.getAllies().get(2).getTempArmor() == 20);
+        check("임시 방어도: 변화 이벤트(0->20)가 남는다",
+                e12.stream().anyMatch(x -> x.getType() == BattleEvent.Type.TEMP_ARMOR_CHANGED
+                        && x.getTarget().equals("팔라딘") && x.getFrom() == 0 && x.getTo() == 20));
 
         // 팔라딘 패시브, 사제 패시브: 전투 객체에서 직접
         Paladin pal = new Paladin("팔라딘");

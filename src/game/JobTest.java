@@ -122,13 +122,14 @@ public class JobTest
         // --- 사제 ---
         reset();
         battle.start();
-        knight.setHealthPoint(20);
+        knight.setHealthPoint(5);
         priest.getSkills().get(0).use(priest, battle, knight);
-        check("치유: 최대 체력 25% 회복", knight.getHealthPoint() == 32);
+        check("치유: 최대 체력 25%(12) + 사제 지능 40%(40) 회복, 최대 체력까지", knight.getHealthPoint() == 50);
 
         knight.setMana(0);
         priest.getSkills().get(1).use(priest, battle, null);
-        check("마나의 기도: 본인 제외 아군 마나 30% 회복", knight.getMana() == 45 && priest.getMana() == 300 - 30 - 60);
+        check("마나의 기도: 본인 제외 아군 마나 최대 마나 30%(45) + 사제 지능 30%(30)",
+                knight.getMana() == 75 && priest.getMana() == 300 - 30 - 60);
 
         priest.getSkills().get(2).use(priest, battle, null);
         check("축복의 함성: 아군 피해량 +30%", knight.damageOf(100) == 130);
@@ -159,8 +160,14 @@ public class JobTest
 
         reset();
         battle.start();
-        knight.getSkills().get(1).use(knight, battle, null); // 피해 70: 적1 방어도 10 -> 체력 60 감소, 초과 60이 적2에게
-        check("관통 찌르기: 방어도 초과 피해가 다음 적에게 관통", e1.hp == 40 && e2.hp == 40);
+        knight.getSkills().get(1).use(knight, battle, null); // 피해 70: 적1 방어도 10 -> 체력 60 감소, 방어도를 넘었으므로 적2도 70
+        check("관통 찌르기: 방어도를 넘으면 다음 적도 똑같은 피해(70)", e1.hp == 40 && e2.hp == 30);
+
+        reset();
+        battle.start();
+        e1.armor = 100;
+        knight.getSkills().get(1).use(knight, battle, null); // 피해 70이 방어도 100에 모두 흡수됨
+        check("관통 찌르기: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 30 && e2.hp == 100);
 
         reset();
         battle.start();
@@ -173,7 +180,12 @@ public class JobTest
         priest.takeDamage(10);
         knight.takeDamage(20);
         knight.onCombinedAttack(60);
-        check("기사 패시브: 아군 방어도 회복", paladin.getArmor() == 90 && priest.getArmor() == 10 && knight.getArmor() == 20);
+        check("기사 패시브: 전체 아군에게 준 피해량(60)만큼 임시 방어도",
+                paladin.getTempArmor() == 60 && priest.getTempArmor() == 60 && knight.getTempArmor() == 60);
+        paladin.takeDamage(70);
+        check("기사 패시브: 임시 방어도가 먼저 흡수하고 그다음 방어도", paladin.getTempArmor() == 0 && paladin.getArmor() == 30); // 방어도 90-50=40 중 10 소모
+        priest.endTurn();
+        check("기사 패시브: 1턴 뒤 임시 방어도 사라짐", priest.getTempArmor() == 0 && knight.getTempArmor() == 60);
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

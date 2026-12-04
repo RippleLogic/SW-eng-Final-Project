@@ -13,6 +13,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     private final int agility;
 
     private int armor;
+    private int tempArmor = 0;       // 기간이 있는 임시 방어도. 방어도보다 먼저 피해를 흡수한다.
+    private int tempArmorTurns = 0;  // 임시 방어도가 남은 턴 (내 행동이 끝날 때마다 1 줄어든다)
     private int mana;
     private boolean hitSinceLastEffect = false;
     private PartyMember protector = null;
@@ -59,6 +61,10 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     @Override
     public int takeDamage(int amount)
     {
+        int hit = amount;
+        int tempAbsorbed = Math.min(tempArmor, amount);
+        tempArmor -= tempAbsorbed;
+        amount -= tempAbsorbed;
         int absorbed = Math.min(armor, amount);
         armor -= absorbed;
         int overflow = amount - absorbed;
@@ -77,7 +83,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
                 setHealthPoint(Math.max(0, getHealthPoint() - overflow));
             }
         }
-        if (amount > 0)
+        if (hit > 0)
         {
             hitSinceLastEffect = true;
         }
@@ -89,12 +95,12 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         setHealthPoint(Math.min(maxHealth, getHealthPoint() + amount));
     }
 
-    /* 최대 방어도까지만 회복하고, 실제 회복량을 반환 */
-    public int recoverArmor(int amount)
+    /* 임시 방어도를 부여한다. 이미 있으면 더해지고, 남은 턴은 새로 정해진다.
+       turns는 이 파티원이 행동을 마치는 횟수다. 최대 방어도 제한은 받지 않는다. */
+    public void grantTempArmor(int amount, int turns)
     {
-        int gain = Math.min(amount, maxArmor - armor);
-        armor += gain;
-        return gain;
+        tempArmor += amount;
+        tempArmorTurns = turns;
     }
 
     /* 이 파티원이 주는 피해. 피해 증가·감소와 스킬 강화를 반영 */
@@ -152,6 +158,10 @@ public abstract class PartyMember extends GameCharacter implements Combatant
             s.tickCooldown();
         }
         effects.tick();
+        if (tempArmorTurns > 0 && --tempArmorTurns == 0)
+        {
+            tempArmor = 0;
+        }
     }
 
     /* ---- 스킬 / 전투 ---- */
@@ -186,6 +196,11 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     public int getArmor()
     {
         return armor;
+    }
+
+    public int getTempArmor()
+    {
+        return tempArmor;
     }
 
     public int getMaxArmor()

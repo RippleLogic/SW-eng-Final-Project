@@ -21,7 +21,8 @@ public class Priest extends PartyMember
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 PartyMember ally = (PartyMember) target;
-                ally.heal(user.healOf(ally.getMaxHealth() / 4));
+                // 최대 체력의 25% + 지능의 40%
+                ally.heal(user.healOf(ally.getMaxHealth() / 4 + user.getIntelligence() * 4 / 10));
             }
         });
 
@@ -34,7 +35,8 @@ public class Priest extends PartyMember
                 {
                     if (ally != user && !ally.isDead())
                     {
-                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10);
+                        // 최대 마나의 30% + 사제 지능의 30%
+                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10 + user.getIntelligence() * 3 / 10);
                     }
                 }
             }

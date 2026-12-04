@@ -177,6 +177,7 @@ public class BattleSession
             return;
         }
         Map<PartyMember, Integer> dealt = new LinkedHashMap<>();
+        List<Combatant> rest = order.subList(pos, order.size()); // 아직 행동하지 않은 차례들
         tracked(event(BattleEvent.Type.COMBINED_ATTACK, null, null, null, 0, 0, 0), () ->
         {
             for (PartyMember m : allies)
@@ -190,6 +191,15 @@ public class BattleSession
                 target.takeDamage(damage);
                 dealt.put(m, damage);
             }
+            // 아직 행동하지 않은 아군은 이 공격으로 행동을 마친 것으로 친다.
+            // 패시브가 주는 임시 방어도가 바로 사라지지 않도록 패시브보다 먼저 처리한다.
+            for (Combatant c : rest)
+            {
+                if (c instanceof PartyMember)
+                {
+                    ((PartyMember) c).endTurn();
+                }
+            }
             for (Map.Entry<PartyMember, Integer> e : dealt.entrySet())
             {
                 e.getKey().onCombinedAttack(e.getValue());
@@ -197,15 +207,6 @@ public class BattleSession
         });
         combinedCooldown = COMBINED_COOLDOWN;
         roundFresh = false;
-        // 아직 행동하지 않은 아군은 이번 행동을 마친 것으로 치고, 남은 순서에서 뺀다
-        List<Combatant> rest = order.subList(pos, order.size());
-        for (Combatant c : rest)
-        {
-            if (c instanceof PartyMember)
-            {
-                ((PartyMember) c).endTurn();
-            }
-        }
         rest.removeIf(c -> c instanceof PartyMember);
         if (checkEnd())
         {
@@ -405,11 +406,11 @@ public class BattleSession
         Map<Combatant, Object[]> map = new LinkedHashMap<>();
         for (PartyMember p : allies)
         {
-            map.put(p, new Object[] { p.getHealthPoint(), p.getArmor(), p.getMana(), effectsText(p), p.isDead() });
+            map.put(p, new Object[] { p.getHealthPoint(), p.getArmor(), p.getMana(), effectsText(p), p.isDead(), p.getTempArmor() });
         }
         for (Monster m : getMonsters())
         {
-            map.put(m, new Object[] { m.getHealth(), m.getArmor(), null, effectsText(m), m.isDead() });
+            map.put(m, new Object[] { m.getHealth(), m.getArmor(), null, effectsText(m), m.isDead(), null });
         }
         return map;
     }
@@ -434,6 +435,7 @@ public class BattleSession
             change(BattleEvent.Type.HEALTH_CHANGED, name, b[0], a[0]);
             change(BattleEvent.Type.ARMOR_CHANGED, name, b[1], a[1]);
             change(BattleEvent.Type.MANA_CHANGED, name, b[2], a[2]);
+            change(BattleEvent.Type.TEMP_ARMOR_CHANGED, name, b[5], a[5]);
             if (!b[3].equals(a[3]))
             {
                 emit(BattleEvent.Type.EFFECTS_CHANGED, null, name, (String) a[3], 0, 0, 0);
