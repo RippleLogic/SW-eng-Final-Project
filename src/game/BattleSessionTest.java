@@ -1,0 +1,242 @@
+package game;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/* 전투 진행 규칙 확인 (화면 없이). 실행: java game.BattleSessionTest (실패가 있으면 종료 코드 1) */
+public class BattleSessionTest
+{
+    static int failures = 0;
+
+    static void check(String name, boolean ok)
+    {
+        System.out.println((ok ? "PASS " : "FAIL ") + name);
+        if (!ok)
+        {
+            failures++;
+        }
+    }
+
+    static List<PartyMember> party()
+    {
+        return new ArrayList<>(List.of(new Paladin("팔라딘"), new Priest("사제"), new LightKnight("기사")));
+    }
+
+    /* 선공 진영을 정해 주는 난수 (true면 아군 선공) */
+    static Random fixed(boolean allyFirst)
+    {
+        return new Random()
+        {
+            @Override
+            public boolean nextBoolean()
+            {
+                return allyFirst;
+            }
+        };
+    }
+
+    static BattleSession session(List<Monster> monsters, boolean allyFirst)
+    {
+        return new BattleSession(party(), monsters, msg -> { }, fixed(allyFirst));
+    }
+
+    static List<PartyMember> p5b()
+    {
+        List<PartyMember> p = party();
+        p.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        return p;
+    }
+
+    static List<Monster> mobs(Monster... m)
+    {
+        return new ArrayList<>(List.of(m));
+    }
+
+    static String names(List<Combatant> list)
+    {
+        StringBuilder sb = new StringBuilder();
+        for (Combatant c : list)
+        {
+            sb.append(c.getName()).append(' ');
+        }
+        return sb.toString().trim();
+    }
+
+    /* 끝날 때까지 아군은 기본 공격만 한다. 반환: 진행한 행동 수 (상한 도달 시 -1) */
+    static int playToEnd(BattleSession s)
+    {
+        for (int i = 0; i < 5000; i++)
+        {
+            if (s.getPhase() == BattleSession.Phase.OVER)
+            {
+                return i;
+            }
+            if (s.getPhase() == BattleSession.Phase.PLAYER)
+            {
+                s.basicAttack();
+            }
+            else
+            {
+                s.enemyStep();
+            }
+        }
+        return -1;
+    }
+
+    public static void main(String[] args)
+    {
+        // --- 행동 순서 ---
+        List<PartyMember> a = party();
+        List<Monster> e = mobs(new NormalMob1(), new NormalMob2(), new NormalMob3());
+        check("순서: 아군 선공 A1-B1-B2-A2-A3-B3",
+                names(BattleSession.actionOrder(a, e)).equals("팔라딘 일반몹1 일반몹2 사제 기사 일반몹3"));
+        check("순서: 적 선공 B1-A1-A2-B2-B3-A3",
+                names(BattleSession.actionOrder(e, a)).equals("일반몹1 팔라딘 사제 일반몹2 일반몹3 기사"));
+        check("순서: 3대1이어도 모두 한 번씩",
+                BattleSession.actionOrder(a, e.subList(0, 1)).size() == 4);
+        check("순서: 3대4(소환 후)도 모두 한 번씩", BattleSession.actionOrder(a, mobs(new NormalMob1(),
+                new NormalMob1(), new NormalMob1(), new NormalMob1())).size() == 7);
+
+        // --- 선공이 라운드마다 무작위 ---
+        boolean sawPlayerFirst = false;
+        boolean sawEnemyFirst = false;
+        Random shared = new Random(42); // 작은 시드는 첫 난수가 비슷해서 하나를 계속 쓴다
+        for (int i = 0; i < 20; i++)
+        {
+            BattleSession s = new BattleSession(party(), mobs(new NormalMob1(), new NormalMob2(), new NormalMob3()),
+                    msg -> { }, shared);
+            if (s.getPhase() == BattleSession.Phase.PLAYER)
+            {
+                sawPlayerFirst = true;
+            }
+            else
+            {
+                sawEnemyFirst = true;
+            }
+        }
+        check("선공: 아군 선공이 나온다", sawPlayerFirst);
+        check("선공: 적 선공이 나온다", sawEnemyFirst);
+
+        // --- 아군 선공이면 A1 행동 뒤 적 2마리가 연속으로 행동한다 ---
+        BattleSession s1 = session(mobs(new NormalMob1(), new NormalMob2(), new NormalMob3()), true);
+        s1.skipTurn();
+        check("진행: A1 다음은 적 차례", s1.getPhase() == BattleSession.Phase.ENEMY);
+        check("진행: 적 첫 행동 뒤에도 적 차례가 이어진다(B1-B2)", s1.enemyStep());
+        check("진행: 적 두 번째 행동 뒤에는 아군 차례(A2)",
+                !s1.enemyStep() && s1.getPhase() == BattleSession.Phase.PLAYER);
+        check("진행: 지금 차례는 사제", s1.current().getName().equals("사제"));
+
+        // --- 몬스터 행동: 일반몹1은 전열(팔라딘)을 공격 ---
+        Monster m1 = new NormalMob1();
+        BattleSession s2 = session(mobs(m1), false);
+        PartyMember front = s2.getAllies().get(0);
+        int armorBefore = front.getArmor();
+        s2.enemyStep();
+        check("몬스터: 일반몹1은 전열의 방어도를 깎는다", front.getArmor() == armorBefore - 10);
+        check("몬스터: 다음 행동 예고가 나온다", m1.intent().equals("공격 10"));
+
+        // --- 소환 ---
+        Monster elite = new EliteMob1();
+        BattleSession s3 = session(mobs(elite), true);
+        playToEnd(s3);
+        check("소환: 정예 전투에서 몬스터가 늘어난다", s3.getMonsters().size() > 1);
+
+        // --- 합동공격: 아군 행동을 모두 소모하고 적 차례로 ---
+        BattleSession s4 = session(mobs(new NormalMob1(), new NormalMob3()), true);
+        check("합동공격: 라운드 시작에는 가능", s4.canCombine());
+        s4.combinedAttack();
+        check("합동공격: 쿨타임이 걸린다", s4.getCombinedCooldown() == 3);
+        check("합동공격: 아군 행동이 끝나고 적 차례", s4.getPhase() == BattleSession.Phase.ENEMY);
+        while (s4.getPhase() == BattleSession.Phase.ENEMY)
+        {
+            s4.enemyStep();
+        }
+        check("합동공격: 다음 라운드에서는 쿨타임 중이라 불가",
+                s4.getPhase() != BattleSession.Phase.PLAYER || !s4.canCombine());
+
+        // --- 기절한 아군은 건너뛴다 ---
+        List<PartyMember> p5 = party();
+        p5.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        BattleSession s5 = new BattleSession(p5, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        check("기절: 기절한 팔라딘의 차례는 건너뛰고 바로 적 차례", s5.getPhase() == BattleSession.Phase.ENEMY);
+        s5.enemyStep();
+        check("기절: 그 다음은 사제", s5.current() != null && s5.current().getName().equals("사제"));
+
+        // --- 끝까지 진행 ---
+        BattleSession s6 = session(mobs(new NormalMob2(), new NormalMob1()), true);
+        check("끝까지: 약한 적 2마리는 기본 공격만으로 승리", playToEnd(s6) >= 0 && s6.isVictory());
+
+        List<PartyMember> weak = party();
+        for (PartyMember p : weak)
+        {
+            p.takeDamage(10_000);
+        }
+        BattleSession s7 = new BattleSession(weak, mobs(new EliteMob1()), msg -> { }, fixed(false));
+        s7.enemyStep();
+        check("끝까지: 아군이 모두 쓰러지면 패배", s7.getPhase() == BattleSession.Phase.OVER && !s7.isVictory());
+
+        // --- 이벤트 로그 ---
+        List<String> lines = new ArrayList<>();
+        List<BattleEvent> heard = new ArrayList<>();
+        BattleSession s8 = new BattleSession(party(), mobs(new NormalMob2()), lines::add, fixed(true));
+        s8.addListener(heard::add);
+        List<BattleEvent> ev = s8.getEvents();
+        check("이벤트: 첫 이벤트는 전투 시작, 다음은 라운드 시작",
+                ev.get(0).getType() == BattleEvent.Type.BATTLE_START
+                && ev.get(1).getType() == BattleEvent.Type.ROUND_START
+                && "ALLY".equals(ev.get(1).getDetail()) && ev.get(1).getRound() == 1);
+        check("이벤트: 라운드 시작 뒤에 적의 다음 행동이 나온다",
+                ev.get(2).getType() == BattleEvent.Type.ENEMY_INTENT && ev.get(2).getActor().equals("일반몹2"));
+        int before = ev.size();
+        s8.basicAttack(); // 팔라딘(힘 50)이 일반몹2(체력 20)를 공격 -> 쓰러짐 -> 승리
+        BattleEvent attack = ev.get(before);
+        check("이벤트: 기본 공격 이벤트(행동자, 대상, 피해량)",
+                attack.getType() == BattleEvent.Type.BASIC_ATTACK && attack.getActor().equals("팔라딘")
+                && attack.getTarget().equals("일반몹2") && attack.getValue() == 50);
+        check("이벤트: 기본 공격 다음에 체력 변화(20->0)가 이어진다",
+                ev.get(before + 1).getType() == BattleEvent.Type.HEALTH_CHANGED
+                && ev.get(before + 1).getFrom() == 20 && ev.get(before + 1).getTo() == 0);
+        check("이벤트: 쓰러짐과 전투 끝(VICTORY)",
+                ev.get(before + 2).getType() == BattleEvent.Type.UNIT_DIED
+                && ev.get(before + 3).getType() == BattleEvent.Type.BATTLE_END
+                && "VICTORY".equals(ev.get(before + 3).getDetail()));
+        boolean seqOk = true;
+        for (int i = 0; i < ev.size(); i++)
+        {
+            seqOk &= ev.get(i).getSeq() == i;
+        }
+        check("이벤트: 번호는 0부터 차례로 붙는다", seqOk);
+        check("이벤트: 등록한 듣는 쪽은 그 뒤의 이벤트를 모두 받는다", heard.size() == ev.size() - before);
+        check("이벤트: 글자 로그도 이벤트와 같은 수만큼 나간다", lines.size() == ev.size());
+
+        BattleSession s9 = session(mobs(new EliteMob1()), true);
+        playToEnd(s9);
+        boolean appeared = false;
+        int ends = 0;
+        for (BattleEvent x : s9.getEvents())
+        {
+            appeared |= x.getType() == BattleEvent.Type.UNIT_APPEARED;
+            if (x.getType() == BattleEvent.Type.BATTLE_END)
+            {
+                ends++;
+            }
+        }
+        check("이벤트: 소환하면 UNIT_APPEARED가 남는다", appeared);
+        check("이벤트: 전투 끝은 정확히 한 번", ends == 1);
+
+        BattleSession s10 = new BattleSession(p5b(), mobs(new NormalMob1()), msg -> { }, fixed(true));
+        boolean skipped = false;
+        for (BattleEvent x : s10.getEvents())
+        {
+            skipped |= x.getType() == BattleEvent.Type.TURN_SKIPPED && x.getActor().equals("팔라딘");
+        }
+        check("이벤트: 기절한 아군의 차례는 TURN_SKIPPED", skipped);
+
+        System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
+        if (failures > 0)
+        {
+            System.exit(1);
+        }
+    }
+}

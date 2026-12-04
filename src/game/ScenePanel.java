@@ -184,7 +184,8 @@ class ScenePanel extends JPanel
         int cx = getWidth() / 2;
         float s = scale();
         double gap = 85 * s;
-        double spacing = Math.min(170 * s, (cx - gap - 70 * s) / 3.0);
+        int slots = Math.max(3, session.getMonsters().size() - 1); // 소환으로 적이 늘어도 화면 안에 둔다
+        double spacing = Math.min(170 * s, (cx - gap - 70 * s) / slots);
         int i = session.getAllies().indexOf(c);
         if (i >= 0)
         {
@@ -248,7 +249,8 @@ class ScenePanel extends JPanel
             Monster m = (Monster) c;
             sb.append("<br>체력 ").append(m.getHealth()).append("/").append(m.getMaxHealth())
               .append("<br>방어도 ").append(m.getArmor()).append("/").append(m.getMaxArmor())
-              .append("<br>공격력 ").append(m.getAttack());
+              .append("<br>공격력 ").append(m.getAttack())
+              .append("<br>다음 행동: ").append(m.isStunned() ? "기절" : m.intent());
         }
         sb.append("<br>상태: ").append(BattleSession.effectsText(c)).append("</html>");
         return sb.toString();
@@ -505,6 +507,9 @@ class ScenePanel extends JPanel
             y += 15;
             bar(g, bx, y, bw, 10, m.getArmor(), m.getMaxArmor(), new Color(0x7D8C97), "방어 " + m.getArmor());
             y += 14;
+            g.setFont(UI);
+            drawShadowed(g, "[" + (m.isStunned() ? "기절" : m.intent()) + "]", x, y + 11, GOLD);
+            y += 16;
         }
         // 상태 효과 아이콘
         List<StatusEffect> list = c.getEffects().getAll();

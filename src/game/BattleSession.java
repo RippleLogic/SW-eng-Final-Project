@@ -1,14 +1,18 @@
 package game;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.Consumer;
 
-/* 턴 진행 규칙. UI와 분리되어 있어 로그는 logger로만 내보낸다.
-   라운드: 아군이 순서대로 한 번씩 행동 -> 적이 순서대로 행동 -> 다음 라운드 */
+/* 턴 진행 규칙. UI와 분리되어 있고, 일어난 일은 BattleEvent로 기록한다.
+   화면은 getEvents()로 읽거나 addListener로 받는다. logger에는 같은 내용이 글자로 나간다.
+   라운드마다 선공 진영을 무작위로 정하고, 3대3이면 A1-B1-B2-A2-A3-B3 순서로 행동한다.
+   아군 차례에는 UI가 basicAttack, useSkill, skipTurn, combinedAttack 중 하나를 부르고,
+   적 차례에는 UI가 enemyStep을 부른다. */
 public class BattleSession
 {
     public enum Phase { PLAYER, ENEMY, OVER }
@@ -17,29 +21,53 @@ public class BattleSession
 
     private final Battle battle;
     private final List<PartyMember> allies;
-    private final List<Monster> monsters;
     private final Consumer<String> logger;
-    private final Random random = new Random();
+    private final Random random;
+    private final List<BattleEvent> events = new ArrayList<>();
+    private final List<Consumer<BattleEvent>> listeners = new ArrayList<>();
 
     private Phase phase = Phase.PLAYER;
     private int round = 1;
-    private int actor = 0;
-    private int enemyIndex = 0;
-    private boolean roundFresh = true;   // 이번 라운드에 아직 아무도 행동하지 않았는가
+    private List<Combatant> order = new ArrayList<>(); // 이번 라운드의 행동 순서
+    private int pos = 0;                               // order에서 지금 행동할 차례
+    private boolean roundFresh = true;   // 이번 라운드에 아직 아군이 행동하지 않았는가
     private int combinedCooldown = 0;
     private boolean victory = false;
     private Monster lastEnemy = null;    // 방금 행동한 적 (UI 강조용)
 
     public BattleSession(List<PartyMember> allies, List<Monster> monsters, Consumer<String> logger)
     {
+        this(allies, monsters, logger, new Random());
+    }
+
+    public BattleSession(List<PartyMember> allies, List<Monster> monsters, Consumer<String> logger, Random random)
+    {
         this.allies = allies;
-        this.monsters = monsters;
         this.logger = logger;
+        this.random = random;
+        // 소환으로 적이 늘어나므로 수정 가능한 리스트로 둔다
         this.battle = new Battle(allies, new ArrayList<Combatant>(monsters));
         battle.start();
-        log("전투 시작!");
-        log("--- 라운드 1 ---");
-        advanceActor(0);
+        for (Monster m : monsters)
+        {
+            m.onBattleStart(battle);
+        }
+        emit(BattleEvent.Type.BATTLE_START, null, null, null, 0, 0, 0);
+        startRound();
+    }
+
+    /* ---- 이벤트 ---- */
+
+    /* 지금까지 일어난 일 전체. 읽기 전용. 화면은 마지막으로 읽은 번호부터 이어서 읽으면 된다. */
+    public List<BattleEvent> getEvents()
+    {
+        return Collections.unmodifiableList(events);
+    }
+
+    /* 새 이벤트가 생길 때마다 받는다. 등록 전에 생긴 이벤트는 getEvents()로 읽는다. */
+    public void addListener(Consumer<BattleEvent> listener)
+    {
+        listeners.add(listener);
     }
 
     /* ---- 상태 조회 ---- */
@@ -49,9 +77,18 @@ public class BattleSession
         return allies;
     }
 
+    /* 쓰러진 적과 소환된 적을 포함한 전체 몬스터. 목록 앞쪽이 전열이다. */
     public List<Monster> getMonsters()
     {
-        return monsters;
+        List<Monster> list = new ArrayList<>();
+        for (Combatant c : battle.getEnemies())
+        {
+            if (c instanceof Monster)
+            {
+                list.add((Monster) c);
+            }
+        }
+        return list;
     }
 
     public Phase getPhase()
@@ -77,7 +114,7 @@ public class BattleSession
     /* 지금 행동할 아군. 아군 차례가 아니면 null */
     public PartyMember current()
     {
-        return phase == Phase.PLAYER ? allies.get(actor) : null;
+        return phase == Phase.PLAYER ? (PartyMember) order.get(pos) : null;
     }
 
     public Combatant frontEnemy()
@@ -102,7 +139,8 @@ public class BattleSession
         PartyMember m = requireActor();
         Combatant target = battle.frontEnemy();
         int damage = m.damageOf(m.getStrength());
-        tracked(m.getName() + "의 공격 (" + damage + ")", () -> target.takeDamage(damage));
+        tracked(event(BattleEvent.Type.BASIC_ATTACK, m.getName(), target.getName(), null, damage, 0, 0),
+                () -> target.takeDamage(damage));
         finishAction();
     }
 
@@ -114,9 +152,8 @@ public class BattleSession
         {
             return false;
         }
-        String header = m.getName() + "이(가) [" + skill.getName() + "] 사용"
-                + (allyTarget != null ? " -> " + allyTarget.getName() : "");
-        tracked(header, () -> skill.use(m, battle, allyTarget));
+        tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), allyTarget != null ? allyTarget.getName() : null,
+                skill.getName(), 0, 0, 0), () -> skill.use(m, battle, allyTarget));
         finishAction();
         return true;
     }
@@ -124,11 +161,12 @@ public class BattleSession
     public void skipTurn()
     {
         PartyMember m = requireActor();
-        log(m.getName() + "은(는) 턴을 넘겼다.");
+        emit(BattleEvent.Type.WAIT, m.getName(), null, null, 0, 0, 0);
         finishAction();
     }
 
-    /* 합동공격: 라운드 시작 시에만 가능. 행동 가능한 아군 전원이 선두 적을 공격하고 이번 라운드를 마친다. */
+    /* 합동공격: 이번 라운드에 아군이 아직 행동하지 않았을 때만 가능.
+       행동 가능한 아군 전원이 선두 적을 공격하고, 이번 라운드의 아군 행동을 모두 마친다. */
     public void combinedAttack()
     {
         requireActor();
@@ -137,7 +175,7 @@ public class BattleSession
             return;
         }
         Map<PartyMember, Integer> dealt = new LinkedHashMap<>();
-        tracked("합동공격!", () ->
+        tracked(event(BattleEvent.Type.COMBINED_ATTACK, null, null, null, 0, 0, 0), () ->
         {
             for (PartyMember m : allies)
             {
@@ -157,18 +195,24 @@ public class BattleSession
         });
         combinedCooldown = COMBINED_COOLDOWN;
         roundFresh = false;
-        for (int i = actor; i < allies.size(); i++)
+        // 아직 행동하지 않은 아군은 이번 행동을 마친 것으로 치고, 남은 순서에서 뺀다
+        List<Combatant> rest = order.subList(pos, order.size());
+        for (Combatant c : rest)
         {
-            allies.get(i).endTurn();
+            if (c instanceof PartyMember)
+            {
+                ((PartyMember) c).endTurn();
+            }
         }
+        rest.removeIf(c -> c instanceof PartyMember);
         if (checkEnd())
         {
             return;
         }
-        startEnemyPhase();
+        advance();
     }
 
-    /* ---- 적 행동: 호출할 때마다 적 1마리가 행동한다. 적 차례가 더 남아 있으면 true ---- */
+    /* ---- 적 행동: 호출할 때마다 적 1마리가 행동한다. 다음 차례도 적이면 true ---- */
 
     public boolean enemyStep()
     {
@@ -176,22 +220,40 @@ public class BattleSession
         {
             return false;
         }
-        skipDeadEnemies();
-        if (enemyIndex < monsters.size())
+        act((Monster) order.get(pos));
+        pos++;
+        if (checkEnd())
         {
-            act(monsters.get(enemyIndex++));
-            if (checkEnd())
-            {
-                return false;
-            }
-        }
-        skipDeadEnemies();
-        if (enemyIndex >= monsters.size())
-        {
-            endRound();
             return false;
         }
-        return true;
+        advance();
+        return phase == Phase.ENEMY;
+    }
+
+    /* ---- 행동 순서 ---- */
+
+    /* 행동 순서를 만든다. first 진영이 1명, 다른 진영이 2명, first가 2명... 순으로 번갈아 하고,
+       한쪽이 모두 행동했으면 남은 쪽이 이어서 한다. 3대3에서 first가 A면 A1-B1-B2-A2-A3-B3 */
+    static List<Combatant> actionOrder(List<? extends Combatant> first, List<? extends Combatant> second)
+    {
+        List<List<? extends Combatant>> sides = List.of(first, second);
+        int[] next = {0, 0};
+        int side = 0;
+        int take = 1;
+        List<Combatant> result = new ArrayList<>();
+        while (next[0] < first.size() || next[1] < second.size())
+        {
+            List<? extends Combatant> mine = sides.get(side);
+            boolean otherDone = next[1 - side] >= sides.get(1 - side).size();
+            int stop = otherDone ? mine.size() : Math.min(mine.size(), next[side] + take);
+            while (next[side] < stop)
+            {
+                result.add(mine.get(next[side]++));
+            }
+            side = 1 - side;
+            take = 2;
+        }
+        return result;
     }
 
     /* ---- 내부 ---- */
@@ -202,84 +264,59 @@ public class BattleSession
         {
             throw new IllegalStateException("아군 차례가 아니다");
         }
-        return allies.get(actor);
+        return (PartyMember) order.get(pos);
     }
 
-    private void finishAction()
+    /* 새 라운드를 시작한다. 라운드 시작 시점의 적만 이번 라운드에 행동한다 (소환된 적은 다음 라운드부터). */
+    private void startRound()
     {
-        roundFresh = false;
-        allies.get(actor).endTurn();
-        if (checkEnd())
+        boolean allyFirst = random.nextBoolean();
+        List<Combatant> enemies = new ArrayList<>(battle.getEnemies());
+        order = new ArrayList<>(allyFirst ? actionOrder(allies, enemies) : actionOrder(enemies, allies));
+        pos = 0;
+        roundFresh = true;
+        lastEnemy = null;
+        emit(BattleEvent.Type.ROUND_START, null, null, allyFirst ? "ALLY" : "ENEMY", 0, 0, 0);
+        for (Monster m : getMonsters())
         {
-            return;
-        }
-        advanceActor(actor + 1);
-    }
-
-    /* from부터 행동 가능한 아군을 찾는다. 기절한 아군은 건너뛰고, 없으면 적 차례로 */
-    private void advanceActor(int from)
-    {
-        actor = from;
-        while (actor < allies.size())
-        {
-            PartyMember m = allies.get(actor);
             if (!m.isDead())
             {
+                emit(BattleEvent.Type.ENEMY_INTENT, m.getName(), null, m.isStunned() ? "기절" : m.intent(), 0, 0, 0);
+            }
+        }
+        advance();
+    }
+
+    /* pos부터 행동할 수 있는 다음 대상을 찾는다. 죽은 대상과 기절한 아군은 건너뛴다.
+       모두 끝났으면 다음 라운드를 시작한다. */
+    private void advance()
+    {
+        while (pos < order.size())
+        {
+            Combatant c = order.get(pos);
+            if (c.isDead())
+            {
+                pos++;
+            }
+            else if (c instanceof PartyMember)
+            {
+                PartyMember m = (PartyMember) c;
                 if (!m.isStunned())
                 {
+                    phase = Phase.PLAYER;
                     return;
                 }
-                log(m.getName() + "은(는) 기절해서 행동할 수 없다.");
+                emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0);
                 m.endTurn();
+                pos++;
             }
-            actor++;
-        }
-        startEnemyPhase();
-    }
-
-    private void startEnemyPhase()
-    {
-        phase = Phase.ENEMY;
-        enemyIndex = 0;
-        log("--- 적의 차례 ---");
-    }
-
-    private void skipDeadEnemies()
-    {
-        while (enemyIndex < monsters.size() && monsters.get(enemyIndex).isDead())
-        {
-            enemyIndex++;
-        }
-    }
-
-    private void act(Monster m)
-    {
-        lastEnemy = m;
-        if (m.isStunned())
-        {
-            log(m.getName() + "은(는) 기절해서 행동하지 못한다.");
-            m.endTurn();
-            return;
-        }
-        if (m.getEffects().consume(StatusEffect.Type.ATTACK_NULLIFY))
-        {
-            log(m.getName() + "의 공격은 무효가 되었다.");
-            m.endTurn();
-            return;
-        }
-        List<PartyMember> alive = new ArrayList<>();
-        for (PartyMember p : allies)
-        {
-            if (!p.isDead())
+            else
             {
-                alive.add(p);
+                phase = Phase.ENEMY;
+                return;
             }
         }
-        PartyMember target = alive.get(random.nextInt(alive.size()));
-        int damage = (int) (m.getAttack() * Math.max(0, 1 - m.getEffects().total(StatusEffect.Type.ATTACK_DOWN)));
-        tracked(m.getName() + "의 공격 -> " + target.getName() + " (" + damage + ")",
-                () -> target.takeDamage(damage));
-        m.endTurn();
+        endRound();
     }
 
     private void endRound()
@@ -289,17 +326,35 @@ public class BattleSession
         {
             combinedCooldown--;
         }
-        roundFresh = true;
-        lastEnemy = null;
-        phase = Phase.PLAYER;
-        log("--- 라운드 " + round + " ---");
-        advanceActor(0);
+        startRound();
+    }
+
+    private void finishAction()
+    {
+        roundFresh = false;
+        ((PartyMember) order.get(pos)).endTurn();
+        pos++;
+        if (checkEnd())
+        {
+            return;
+        }
+        advance();
+    }
+
+    private void act(Monster m)
+    {
+        lastEnemy = m;
+        BattleEvent header = m.isStunned()
+                ? event(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0)
+                : event(BattleEvent.Type.MONSTER_ACT, m.getName(), null, m.intent(), 0, 0, 0);
+        tracked(header, () -> m.act(battle));
+        m.endTurn();
     }
 
     private boolean checkEnd()
     {
         boolean enemiesDead = true;
-        for (Monster m : monsters)
+        for (Monster m : getMonsters())
         {
             enemiesDead &= m.isDead();
         }
@@ -312,63 +367,87 @@ public class BattleSession
         {
             phase = Phase.OVER;
             victory = enemiesDead;
-            log(victory ? "*** 승리! ***" : "*** 패배... ***");
+            emit(BattleEvent.Type.BATTLE_END, null, null, victory ? "VICTORY" : "DEFEAT", 0, 0, 0);
             return true;
         }
         return false;
     }
 
-    private void log(String message)
+    private BattleEvent event(BattleEvent.Type type, String actor, String target, String detail,
+                              int value, int from, int to)
     {
-        logger.accept(message);
+        return new BattleEvent(type, round, actor, target, detail, value, from, to);
     }
 
-    /* ---- 변화 기록: 행동 전후를 비교해서 체력·방어도·마나·상태 변화를 로그로 남긴다 ---- */
+    private void emit(BattleEvent.Type type, String actor, String target, String detail, int value, int from, int to)
+    {
+        emit(event(type, actor, target, detail, value, from, to));
+    }
+
+    /* 기록에 남기고, 듣는 쪽에 알리고, 같은 내용을 글자로도 내보낸다 */
+    private void emit(BattleEvent e)
+    {
+        e.seq = events.size();
+        events.add(e);
+        logger.accept(e.describe());
+        for (Consumer<BattleEvent> l : new ArrayList<>(listeners))
+        {
+            l.accept(e);
+        }
+    }
+
+    /* ---- 변화 기록: 행동 전후를 비교해서 체력·방어도·마나·상태·사망·등장을 이벤트로 남긴다 ---- */
 
     private Map<Combatant, Object[]> snapshot()
     {
         Map<Combatant, Object[]> map = new LinkedHashMap<>();
         for (PartyMember p : allies)
         {
-            map.put(p, new Object[] { p.getHealthPoint(), p.getArmor(), p.getMana(), effectsText(p) });
+            map.put(p, new Object[] { p.getHealthPoint(), p.getArmor(), p.getMana(), effectsText(p), p.isDead() });
         }
-        for (Monster m : monsters)
+        for (Monster m : getMonsters())
         {
-            map.put(m, new Object[] { m.getHealth(), m.getArmor(), null, effectsText(m) });
+            map.put(m, new Object[] { m.getHealth(), m.getArmor(), null, effectsText(m), m.isDead() });
         }
         return map;
     }
 
-    private void tracked(String header, Runnable action)
+    /* header 이벤트를 먼저 남기고, action이 일으킨 변화를 이어서 남긴다 */
+    private void tracked(BattleEvent header, Runnable action)
     {
         Map<Combatant, Object[]> before = snapshot();
         action.run();
         Map<Combatant, Object[]> after = snapshot();
-        log(header);
-        for (Combatant c : before.keySet())
+        emit(header);
+        for (Combatant c : after.keySet())
         {
             Object[] b = before.get(c);
             Object[] a = after.get(c);
-            List<String> changes = new ArrayList<>();
-            diff(changes, "체력", b[0], a[0]);
-            diff(changes, "방어도", b[1], a[1]);
-            diff(changes, "마나", b[2], a[2]);
+            String name = c.getName();
+            if (b == null)
+            {
+                emit(BattleEvent.Type.UNIT_APPEARED, null, name, null, 0, 0, 0);
+                continue;
+            }
+            change(BattleEvent.Type.HEALTH_CHANGED, name, b[0], a[0]);
+            change(BattleEvent.Type.ARMOR_CHANGED, name, b[1], a[1]);
+            change(BattleEvent.Type.MANA_CHANGED, name, b[2], a[2]);
             if (!b[3].equals(a[3]))
             {
-                changes.add("상태 " + a[3]);
+                emit(BattleEvent.Type.EFFECTS_CHANGED, null, name, (String) a[3], 0, 0, 0);
             }
-            if (!changes.isEmpty())
+            if (!(Boolean) b[4] && (Boolean) a[4])
             {
-                log("    " + c.getName() + ": " + String.join(", ", changes));
+                emit(BattleEvent.Type.UNIT_DIED, null, name, null, 0, 0, 0);
             }
         }
     }
 
-    private static void diff(List<String> out, String label, Object from, Object to)
+    private void change(BattleEvent.Type type, String name, Object from, Object to)
     {
         if (from != null && !from.equals(to))
         {
-            out.add(label + " " + from + "->" + to);
+            emit(type, null, name, null, 0, (Integer) from, (Integer) to);
         }
     }
 

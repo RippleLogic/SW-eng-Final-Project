@@ -190,9 +190,7 @@ public class GameWindow extends JFrame
 
         List<PartyMember> allies = new ArrayList<>(List.of(paladin, priest, knight));
         List<Monster> monsters = new ArrayList<>(List.of(
-                new Monster("슬라임", 80, 10, 14),
-                new Monster("고블린", 100, 15, 20),
-                new Monster("오크", 130, 25, 28)));
+                new NormalMob1(), new NormalMob3(), new EliteMob1()));
 
         session = new BattleSession(allies, monsters, this::appendLog);
         appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");

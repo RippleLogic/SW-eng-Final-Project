@@ -36,9 +36,9 @@ final class Figures
         }
         switch (u.getName())
         {
-            case "슬라임": return 70;
-            case "고블린": return 130;
-            case "오크":   return 215;
+            case "슬라임": case "일반몹2": return 70;
+            case "고블린": case "일반몹1": return 130;
+            case "오크":   case "일반몹3": return 215;
             default:       return 170;
         }
     }
@@ -62,9 +62,9 @@ final class Figures
         {
             switch (u.getName())
             {
-                case "슬라임": slime(g, t); break;
-                case "고블린": goblin(g); break;
-                case "오크":   orc(g); break;
+                case "슬라임": case "일반몹2": slime(g, t); break;
+                case "고블린": case "일반몹1": goblin(g); break;
+                case "오크":   case "일반몹3": orc(g); break;
                 default:       generic(g);
             }
         }
