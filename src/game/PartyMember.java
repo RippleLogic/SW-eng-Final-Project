@@ -165,7 +165,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     }
 
     /* 전투가 끝날 때 한 번 호출한다. 그 전투에서만 쓰는 상태를 정리한다.
-       스킬 쿨타임은 처음으로, 임시 방어도는 없앤다. 체력, 방어도, 마나는 다음 스테이지로 이어진다.
+       스킬 쿨타임은 처음으로, 상태 효과와 임시 방어도는 없앤다. 체력, 방어도, 마나는 다음 스테이지로 이어진다.
+       여러 번 불러도 결과가 같다. 이벤트 스테이지 등에서 정리가 필요하면 스테이지 코드가 다시 불러도 된다.
        직업에 전투마다 초기화할 값이 더 있으면 오버라이딩해서 super.endBattle()과 함께 처리한다. */
     public void endBattle()
     {
@@ -173,6 +174,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         {
             s.resetCooldown();
         }
+        effects.clear();
+        hitSinceLastEffect = false;
         tempArmor = 0;
         tempArmorTurns = 0;
         protector = null;

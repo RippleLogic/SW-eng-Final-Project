@@ -327,6 +327,29 @@ public class BattleSessionTest
         check("전투 종료: 임시 방어도 20->0 이벤트가 전투 끝 이벤트보다 앞에 나온다",
                 gain >= 0 && lose > gain && lose < endAt);
 
+        // --- 전투가 끝나면 상태 효과도 사라진다 ---
+        List<PartyMember> p14 = party();
+        p14.get(2).receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 5));
+        BattleSession s14 = new BattleSession(p14, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        s14.combinedAttack(); // 기사의 피해가 30% 늘어 있어도 정예를 처치한다
+        check("전투 종료: 상태 효과가 남지 않는다", s14.isVictory() && !p14.get(2).getEffects().has(StatusEffect.Type.DAMAGE_UP));
+        List<BattleEvent> e14 = s14.getEvents();
+        int cleared = -1;
+        int end14 = -1;
+        for (int i = 0; i < e14.size(); i++)
+        {
+            BattleEvent x = e14.get(i);
+            if (x.getType() == BattleEvent.Type.EFFECTS_CHANGED && x.getTarget().equals("기사") && "없음".equals(x.getDetail()))
+            {
+                cleared = i;
+            }
+            if (x.getType() == BattleEvent.Type.BATTLE_END)
+            {
+                end14 = i;
+            }
+        }
+        check("전투 종료: 상태 효과 제거 이벤트가 전투 끝 이벤트보다 앞에 나온다", cleared >= 0 && cleared < end14);
+
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)
         {

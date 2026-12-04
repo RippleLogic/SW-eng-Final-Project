@@ -59,6 +59,12 @@ public class Effects
         return false;
     }
 
+    /* 걸려 있는 효과를 모두 없앤다 */
+    public void clear()
+    {
+        list.clear();
+    }
+
     /* 행동을 마칠 때마다 호출. 턴이 끝난 효과는 제거 */
     public void tick()
     {

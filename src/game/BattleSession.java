@@ -376,6 +376,10 @@ public class BattleSession
                 {
                     emit(BattleEvent.Type.TEMP_ARMOR_CHANGED, null, p.getName(), null, 0, p.getTempArmor(), 0);
                 }
+                if (!effectsText(p).equals("없음"))
+                {
+                    emit(BattleEvent.Type.EFFECTS_CHANGED, null, p.getName(), "없음", 0, 0, 0);
+                }
                 p.endBattle();
             }
             emit(BattleEvent.Type.BATTLE_END, null, null, victory ? "VICTORY" : "DEFEAT", 0, 0, 0);

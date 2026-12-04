@@ -196,6 +196,10 @@ public class JobTest
         paladin.endBattle();
         check("전투 종료: 스킬 쿨타임 초기화", used.canUse(paladin));
         check("전투 종료: 임시 방어도 제거", paladin.getTempArmor() == 0);
+        paladin.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 3));
+        paladin.receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 3));
+        paladin.endBattle();
+        check("전투 종료: 상태 효과 제거", !paladin.isStunned() && paladin.damageOf(100) == 100);
         check("전투 종료: 체력, 방어도, 마나는 그대로",
                 paladin.getHealthPoint() == 10 && paladin.getArmor() == 90 && paladin.getMana() == 80);
 
