@@ -238,8 +238,8 @@ public class RunTest
         win(firstBattle);
         check("진행: 승리하면 지도로 돌아와 위층 선택지가 나온다", run.finishStage() == Run.State.MAP
                 && run.getStageLabel().equals("2") && run.choices().equals(pick.getNext()));
-        check("이어짐: 체력, 방어도, 마나 유지", priest.getHealthPoint() == priestHealth
-                && priest.getArmor() == priestArmor && priest.getMana() == 100);
+        check("이어짐: 체력은 유지, 방어도와 마나는 가득", priest.getHealthPoint() == priestHealth
+                && priest.getArmor() == priest.getMaxArmor() && priest.getMana() == priest.getMaxMana());
         check("부활: 쓰러진 아군은 최대 체력의 30%로 되살아난다",
                 knight.getHealthPoint() == (int) (knight.getMaxHealth() * Run.REVIVE_RATE));
 

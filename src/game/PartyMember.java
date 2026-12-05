@@ -45,6 +45,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     {
     }
 
+    static final int MANA_PER_TURN = 2;   // 행동을 마칠 때마다 회복하는 마나
+
     /* 이 파티원이 행동을 마친 직후(턴 종료 처리 뒤) 발동하는 패시브. 일으킨 변화는 전투 기록에 남는다. */
     public void onTurnEnd()
     {
@@ -191,8 +193,14 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         }
     }
 
+    /* 행동을 마칠 때 마나를 조금 회복한다 (전투 진행 코드가 endTurn과 함께 부른다) */
+    public void regenMana()
+    {
+        setMana(mana + MANA_PER_TURN);
+    }
+
     /* 전투가 끝날 때 한 번 호출한다. 그 전투에서만 쓰는 상태를 정리한다.
-       스킬 쿨타임은 처음으로, 상태 효과와 임시 방어도는 없앤다. 체력, 방어도, 마나는 다음 스테이지로 이어진다.
+       스킬 쿨타임은 처음으로, 상태 효과와 임시 방어도는 없애고, 방어도와 마나는 가득 채운다. 체력은 다음 스테이지로 이어진다.
        여러 번 불러도 결과가 같다. 이벤트 스테이지 등에서 정리가 필요하면 스테이지 코드가 다시 불러도 된다.
        직업에 전투마다 초기화할 값이 더 있으면 오버라이딩해서 super.endBattle()과 함께 처리한다. */
     public void endBattle()
@@ -206,6 +214,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         tempArmor = 0;
         tempArmorTurns = 0;
         protector = null;
+        armor = maxArmor;
+        mana = maxMana;
     }
 
     /* ---- 스킬 / 전투 ---- */

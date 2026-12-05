@@ -34,6 +34,10 @@ final class Figures
         {
             return 190;
         }
+        if (u instanceof PartyMember)
+        {
+            return 180;
+        }
         switch (u.getName())
         {
             case "슬라임": case "일반몹2": return 70;
@@ -57,6 +61,10 @@ final class Figures
         else if (u instanceof LightKnight)
         {
             knight(g);
+        }
+        else if (u instanceof PartyMember)
+        {
+            adventurer(g, u);
         }
         else
         {
@@ -146,6 +154,59 @@ final class Figures
         g.fillRect(-2, -152, 14, 3);
         g.setColor(new Color(0x8B1A1A));
         g.fill(poly(-12, -160, -26, -150, -10, -150));
+    }
+
+    /* 아직 전용 그림이 없는 직업: 직업마다 색과 소지품이 다른 모험가 */
+    private static void adventurer(Graphics2D g, Combatant u)
+    {
+        Color body;
+        Color trim;
+        if (u instanceof Berserker)
+        {
+            body = new Color(0x8A5A32);
+            trim = new Color(0xB5322B);
+        }
+        else if (u instanceof PotionMage)
+        {
+            body = new Color(0x4F8A4B);
+            trim = new Color(0xB8E58A);
+        }
+        else if (u instanceof TrapHunter)
+        {
+            body = new Color(0x6B6B3A);
+            trim = new Color(0xC9B27A);
+        }
+        else if (u instanceof PressureTank)
+        {
+            body = new Color(0x6A2A3A);
+            trim = new Color(0xD9603C);
+        }
+        else if (u instanceof Necromancer)
+        {
+            body = new Color(0x5A3A7A);
+            trim = new Color(0x6FE0D0);
+        }
+        else
+        {
+            body = new Color(0x3A3A44);
+            trim = new Color(0xC9CDD3);
+        }
+        Color dark = body.darker().darker();
+        part(g, new RoundRectangle2D.Float(-17, -68, 14, 68, 4, 4), body, dark);
+        part(g, new RoundRectangle2D.Float(3, -68, 14, 68, 4, 4), body, dark);
+        part(g, new RoundRectangle2D.Float(-24, -134, 48, 72, 14, 14), body, dark);
+        g.setColor(trim);
+        g.setStroke(new BasicStroke(4f));
+        g.drawLine(-22, -96, 22, -96);
+        g.setStroke(new BasicStroke(2f));
+        part(g, new Ellipse2D.Float(-14, -164, 28, 32), new Color(0xD9C3A0), new Color(0x7A6A52));
+        part(g, new Ellipse2D.Float(-17, -172, 34, 18), body, dark);
+        // 손에 든 물건
+        g.setColor(trim);
+        g.setStroke(new BasicStroke(4f));
+        g.drawLine(30, -70, 30, -150);
+        g.fillOval(24, -160, 12, 12);
+        g.setStroke(new BasicStroke(2f));
     }
 
     /* ---- 적 ---- */

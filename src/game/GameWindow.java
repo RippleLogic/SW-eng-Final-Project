@@ -214,28 +214,31 @@ public class GameWindow extends JFrame
                 + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (기본 공격은 맨 앞의 적만, Esc / 우클릭: 취소)\n"
                 + "팔라딘이 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
                 + "합동 공격: 아군이 공격하면 민첩 직업(기사)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
+                + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
+                + "전투가 끝나면 방어도와 마나가 가득 차고, 마나는 행동을 마칠 때마다 2씩 차오릅니다. 체력은 이어집니다.\n"
                 + "상태 확인: 캐릭터 위에 마우스 올리기\n"
                 + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
                 "게임 방법", JOptionPane.PLAIN_MESSAGE);
     }
 
-    /* 팔라딘이 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
+    /* 새 게임: 함께할 아군 3명을 고르고, 지도에서 길을 고르면 시작한다. 파티 선택을 취소하면 아무것도 바뀌지 않는다.
+       팔라딘이 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
     private void newGame()
     {
-        startRun();
+        cancelTargeting();
+        List<PartyMember> party = PartySelectDialog.show(this);
+        if (party != null)
+        {
+            startRun(party);
+        }
     }
 
-    /* 파티를 새로 만들고 지도 선택부터 시작한다 */
-    void startRun()
+    /* 고른 파티로 새로 시작하고 지도 선택부터 한다 */
+    void startRun(List<PartyMember> party)
     {
         enemyTimer.stop();
         logArea.setText("");
-
-        Paladin paladin = new Paladin("팔라딘");
-        Priest priest = new Priest("사제");
-        LightKnight knight = new LightKnight("기사");
-
-        run = new Run(new ArrayList<>(List.of(paladin, priest, knight)));
+        run = new Run(new ArrayList<>(party));
         cards.show(screens, "battle");
         chooseNext();
     }
@@ -403,7 +406,14 @@ public class GameWindow extends JFrame
     /* 전투를 시작하기 전에 팔라딘이 이번 전투에서 지킬 아군을 고른다. 창을 닫으면 첫 번째 아군을 지킨다. */
     private void chooseGuard()
     {
-        Paladin paladin = (Paladin) run.getParty().get(0);
+        Paladin paladin = null;
+        for (PartyMember m : run.getParty())
+        {
+            if (m instanceof Paladin)
+            {
+                paladin = (Paladin) m;
+            }
+        }
         List<PartyMember> allies = new ArrayList<>();
         for (PartyMember m : run.getParty())
         {
@@ -412,9 +422,9 @@ public class GameWindow extends JFrame
                 allies.add(m);
             }
         }
-        if (paladin.isDead() || allies.isEmpty())
+        if (paladin == null || paladin.isDead() || allies.isEmpty())
         {
-            return;
+            return;     // 팔라딘이 파티에 없거나 쓰러졌으면 지킬 아군을 고르지 않는다
         }
         String[] names = allies.stream().map(PartyMember::getName).toArray(String[]::new);
         int pick = JOptionPane.showOptionDialog(this,

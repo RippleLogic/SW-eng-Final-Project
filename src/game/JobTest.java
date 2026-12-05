@@ -211,8 +211,13 @@ public class JobTest
         paladin.receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 3));
         paladin.endBattle();
         check("전투 종료: 상태 효과 제거", !paladin.isStunned() && paladin.damageOf(100) == 100);
-        check("전투 종료: 체력, 방어도, 마나는 그대로",
-                paladin.getHealthPoint() == 10 && paladin.getArmor() == 90 && paladin.getMana() == 80);
+        check("전투 종료: 체력은 그대로, 마나는 가득", paladin.getHealthPoint() == 10 && paladin.getMana() == paladin.getMaxMana());
+        paladin.takeMagicDamage(40);
+        priest.setMana(0);
+        paladin.endBattle();
+        priest.endBattle();
+        check("전투 종료: 줄어든 방어도가 가득 찬다", paladin.getArmor() == paladin.getMaxArmor() && paladin.getHealthPoint() == 10);
+        check("전투 종료: 바닥난 마나가 가득 찬다", priest.getMana() == priest.getMaxMana());
 
         reset();
         battle.start();

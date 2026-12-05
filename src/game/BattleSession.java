@@ -294,7 +294,11 @@ public class BattleSession
                 }
                 emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0);
                 m.endTurn();
-                diffAround(m::onTurnEnd);   // 기절해도 턴 종료 패시브(압력솥 장판)는 발동한다
+                diffAround(() ->            // 기절해도 마나는 차고 턴 종료 패시브(압력솥 장판)는 발동한다
+                {
+                    m.regenMana();
+                    m.onTurnEnd();
+                });
                 pos++;
                 if (checkEnd())
                 {
@@ -322,7 +326,11 @@ public class BattleSession
     {
         PartyMember actor = (PartyMember) order.get(pos);
         actor.endTurn();
-        diffAround(actor::onTurnEnd);
+        diffAround(() ->
+        {
+            actor.regenMana();
+            actor.onTurnEnd();
+        });
         if (bonus != null)
         {
             bonus.run();
@@ -371,7 +379,11 @@ public class BattleSession
                 {
                     emit(BattleEvent.Type.EFFECTS_CHANGED, null, p.getName(), "없음", 0, 0, 0);
                 }
+                int armorBefore = p.getArmor();
+                int manaBefore = p.getMana();
                 p.endBattle();
+                change(BattleEvent.Type.ARMOR_CHANGED, p.getName(), armorBefore, p.getArmor());
+                change(BattleEvent.Type.MANA_CHANGED, p.getName(), manaBefore, p.getMana());
             }
             emit(BattleEvent.Type.BATTLE_END, null, null, victory ? "VICTORY" : "DEFEAT", 0, 0, 0);
             return true;

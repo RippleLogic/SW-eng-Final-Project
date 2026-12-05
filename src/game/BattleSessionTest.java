@@ -439,6 +439,40 @@ public class BattleSessionTest
         check("스킬 대상: 다른 편이나 대상 없음은 거부하고 마나는 쓰지 않는다",
                 wrongSide && noTarget && s16.current().getMana() == s16.current().getMaxMana());
 
+        // --- 마나는 행동을 마칠 때마다 2씩 회복한다 ---
+        List<PartyMember> manaParty = party();
+        manaParty.get(0).setMana(50);
+        BattleSession s21 = new BattleSession(manaParty, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        s21.basicAttack();
+        check("마나 회복: 기본 공격을 마치면 마나 +2 (50 -> 52)", manaParty.get(0).getMana() == 52);
+        toPlayer(s21);
+        manaParty.get(1).setMana(0);
+        s21.useSkill(manaParty.get(1).getSkills().get(0), manaParty.get(0));   // 마나 소모 30 (사제는 0이라 못 씀)
+        check("마나 회복: 마나가 모자라 못 쓴 스킬은 행동으로 치지 않는다", manaParty.get(1).getMana() == 0 && s21.current() == manaParty.get(1));
+        s21.basicAttack();
+        check("마나 회복: 마나가 0이어도 행동을 마치면 +2", manaParty.get(1).getMana() == 2);
+        List<PartyMember> stunnedMana = party();
+        stunnedMana.get(0).setMana(50);
+        stunnedMana.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        new BattleSession(stunnedMana, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        check("마나 회복: 기절해서 건너뛴 턴에도 +2", stunnedMana.get(0).getMana() == 52);
+        List<PartyMember> fullMana = party();
+        BattleSession s22 = new BattleSession(fullMana, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        s22.basicAttack();
+        check("마나 회복: 최대 마나를 넘지 않는다", fullMana.get(0).getMana() == fullMana.get(0).getMaxMana());
+
+        // --- 전투가 끝나면 방어도와 마나가 가득 찬다 ---
+        List<PartyMember> refill = party();
+        refill.get(0).takeMagicDamage(40);     // 방어도 90 -> 50
+        refill.get(1).setMana(10);
+        BattleSession s23 = new BattleSession(refill, mobs(new NormalMob2()), msg -> { }, fixed(true));
+        s23.basicAttack();    // 팔라딘 50이 체력 20의 일반몹2를 쓰러뜨린다
+        boolean armorEvent = s23.getEvents().stream().anyMatch(ev2 -> ev2.getType() == BattleEvent.Type.ARMOR_CHANGED
+                && ev2.getTarget().equals("팔라딘") && ev2.getFrom() == 50 && ev2.getTo() == 90);
+        check("전투 종료: 방어도 가득 (50 -> 90)과 마나 가득, 기록도 남는다",
+                s23.getPhase() == BattleSession.Phase.OVER && refill.get(0).getArmor() == 90
+                && refill.get(1).getMana() == refill.get(1).getMaxMana() && armorEvent);
+
         // --- 턴 종료 패시브: 압력솥 탱커의 장판이 전투 기록에 남는다 ---
         List<PartyMember> tankParty = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
         BattleSession s17 = new BattleSession(tankParty, mobs(new NormalMob1()), msg -> { }, fixed(true));
