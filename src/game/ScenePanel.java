@@ -45,12 +45,13 @@ class ScenePanel extends JPanel
         final Combatant unit;
         final String text;
         final Color color;
-        final long born = System.currentTimeMillis();
+        final long born;
         final int dx;
         final int dy;
 
-        Floater(Combatant unit, String text, Color color, int dx, int dy)
+        Floater(Combatant unit, String text, Color color, int dx, int dy, long born)
         {
+            this.born = born;
             this.unit = unit;
             this.text = text;
             this.color = color;
@@ -65,6 +66,7 @@ class ScenePanel extends JPanel
     private static final Font TITLE = new Font("Batang", Font.BOLD, 24);
     private static final Font BIG = new Font("Batang", Font.BOLD, 76);
     private static final Font UI = new Font("Malgun Gothic", Font.PLAIN, 12);
+    private static final Font TURN = new Font("Batang", Font.BOLD, 21);
     private static final Font UI_BOLD = new Font("Malgun Gothic", Font.BOLD, 13);
     private static final Font NUM = new Font("Malgun Gothic", Font.BOLD, 10);
     private static final Font FLOAT = new Font("Batang", Font.BOLD, 30);
@@ -86,6 +88,47 @@ class ScenePanel extends JPanel
     private Runnable cancelListener;
     private final List<Floater> floaters = new ArrayList<>();
     private final Map<Combatant, Long> hits = new HashMap<>();
+
+    /* 공격과 시전 동작. 달려들기(target이 있음)나 제자리 시전을 보여 주고, 맞는 순간에 rings 대상에 파문을 띄운다. */
+    private static class Motion
+    {
+        final Combatant actor;
+        final Combatant target;
+        final List<Combatant> rings;
+        final Color color;
+        final long start;
+
+        Motion(Combatant actor, Combatant target, List<Combatant> rings, Color color, long start)
+        {
+            this.actor = actor;
+            this.target = target;
+            this.rings = rings;
+            this.color = color;
+            this.start = start;
+        }
+
+        int length()
+        {
+            return target != null ? LUNGE_MS : CAST_MS;
+        }
+
+        int impact()
+        {
+            return target != null ? IMPACT_MS : 200;
+        }
+    }
+
+    private static final int LUNGE_MS = 520;     // 달려들어 베고 돌아오기까지
+    private static final int IMPACT_MS = 230;    // 달려들기 시작 후 맞는 순간
+    private static final int CAST_MS = 450;
+    private final List<Motion> motions = new ArrayList<>();
+    private long impactAt = 0;                   // 이 시각 전에는 숫자와 피격 효과를 띄우지 않는다
+    private String announce = null;              // 방금 일어난 행동을 알리는 문장
+    private Color announceColor = GOLD;
+    private long announceSince = 0;
+    private String callout = null;               // 화면 가운데에 잠깐 크게 띄우는 문구 (합동 공격! 등)
+    private Color calloutColor = GOLD;
+    private long calloutSince = 0;
 
     ScenePanel()
     {
@@ -151,6 +194,10 @@ class ScenePanel extends JPanel
         this.session = session;
         floaters.clear();
         hits.clear();
+        motions.clear();
+        callout = null;
+        announce = null;
+        impactAt = 0;
         banner = null;
         setTargeting(null, null);
     }
@@ -188,6 +235,8 @@ class ScenePanel extends JPanel
             case ENEMY:
             case ALL_ENEMIES:
                 return c instanceof Monster;
+            case SELF:
+                return c == session.current();
             default:
                 return c instanceof PartyMember;
         }
@@ -217,13 +266,59 @@ class ScenePanel extends JPanel
                 alive++;
             }
         }
-        floaters.add(new Floater(unit, text, color, (alive % 3 - 1) * 22, alive * 26));
+        floaters.add(new Floater(unit, text, color, (alive % 3 - 1) * 22, alive * 26,
+                Math.max(System.currentTimeMillis(), impactAt)));
     }
 
     /* 피격 연출(흔들림 + 베기 효과) */
     void hit(Combatant unit)
     {
-        hits.put(unit, System.currentTimeMillis());
+        hits.put(unit, Math.max(System.currentTimeMillis(), impactAt));
+    }
+
+    /* actor가 target에게 달려들어 베고 돌아온다 */
+    void attack(Combatant actor, Combatant target, long delay)
+    {
+        if (actor == null || target == null)
+        {
+            return;
+        }
+        long start = System.currentTimeMillis() + delay;
+        motions.add(new Motion(actor, target, List.of(target), new Color(0xFFE6B8), start));
+        impactAt = Math.max(impactAt, start + IMPACT_MS);
+    }
+
+    /* actor가 제자리에서 기술을 쓴다. targets에 파문이 퍼지고, 비어 있으면 actor 자신에게 퍼진다. */
+    void cast(Combatant actor, List<? extends Combatant> targets, Color color, long delay)
+    {
+        if (actor == null)
+        {
+            return;
+        }
+        long start = System.currentTimeMillis() + delay;
+        List<Combatant> rings = new ArrayList<>(targets);
+        if (rings.isEmpty())
+        {
+            rings.add(actor);
+        }
+        motions.add(new Motion(actor, null, rings, color, start));
+        impactAt = Math.max(impactAt, start + 200);
+    }
+
+    /* 화면 가운데에 큰 문구를 잠깐 띄운다 */
+    void callout(String text, Color color)
+    {
+        this.callout = text;
+        this.calloutColor = color;
+        this.calloutSince = System.currentTimeMillis();
+    }
+
+    /* 방금 일어난 행동을 화면 위쪽에 잠시 알린다 */
+    void announce(String text, Color color)
+    {
+        this.announce = text;
+        this.announceColor = color;
+        this.announceSince = System.currentTimeMillis();
     }
 
     /* ---- 배치 ---- */
@@ -342,11 +437,19 @@ class ScenePanel extends JPanel
             }
             for (Combatant c : units)
             {
-                if (!c.isDead())
+                if (!c.isDead() && !isMoving(c, now))
                 {
                     paintUnit(g, c, now);
                 }
             }
+            for (Combatant c : units)
+            {
+                if (!c.isDead() && isMoving(c, now))
+                {
+                    paintUnit(g, c, now);     // 달려드는 유닛이 다른 유닛 위에 보이도록 마지막에 그린다
+                }
+            }
+            paintMotionRings(g, now);
             paintTargetBracket(g, now);
             paintIntents(g, now);
             paintAimArrow(g, now);
@@ -355,8 +458,9 @@ class ScenePanel extends JPanel
         paintVignette(g, w, h);
         if (session != null)
         {
-            paintHeader(g, w);
+            paintHeader(g, w, now);
         }
+        paintCallout(g, w, h, now);
         paintBanner(g, w, h, now);
         g.dispose();
     }
@@ -471,10 +575,12 @@ class ScenePanel extends JPanel
         {
             x += (int) ((ally ? 14 : -14) * s);   // 행동하는 쪽이 한 걸음 앞으로
         }
+        double[] move = motionOffset(c, now);
+        int fx = x + (int) move[0];               // 그림만 달려든다. 이름표와 막대는 제자리에 둔다
 
         // 그림자
         g.setColor(new Color(0, 0, 0, 120));
-        g.fillOval(x - (int) (42 * s), gy - (int) (7 * s), (int) (84 * s), (int) (15 * s));
+        g.fillOval(fx - (int) (42 * s), gy - (int) (7 * s), (int) (84 * s), (int) (15 * s));
 
         // 강조 조명 / 대상 선택 링
         if (active)
@@ -507,8 +613,8 @@ class ScenePanel extends JPanel
         // 그림
         Graphics2D f = (Graphics2D) g.create();
         long since = now - hits.getOrDefault(c, 0L);
-        double shake = since < 350 ? Math.sin(since * 0.09) * 7 * (1 - since / 350.0) : 0;
-        f.translate(x + shake, gy);
+        double shake = since >= 0 && since < 350 ? Math.sin(since * 0.09) * 7 * (1 - since / 350.0) : 0;
+        f.translate(fx + shake, gy + move[1]);
         float breath = 1 + 0.012f * (float) Math.sin(now / 420.0 + x);
         f.scale((ally ? 1 : -1) * s, s * breath);
         if (dead)
@@ -525,7 +631,7 @@ class ScenePanel extends JPanel
         f.dispose();
 
         // 베기 효과
-        if (since < 230)
+        if (since >= 0 && since < 230)
         {
             Rectangle b = bounds(c);
             float a = 1 - since / 230f;
@@ -537,7 +643,110 @@ class ScenePanel extends JPanel
             g.drawLine(b.x + 10, b.y + (int) (b.height * 0.12), b.x + b.width - 10, b.y + (int) (b.height * 0.52));
         }
 
+        if (active)
+        {
+            paintTurnMarker(g, c, x, gy, ally, now);
+        }
         paintInfo(g, c, x, gy, active, dead, ally);
+    }
+
+    private static double ease(double t)
+    {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
+    private boolean isMoving(Combatant c, long now)
+    {
+        for (Motion m : motions)
+        {
+            if (m.actor == c && now >= m.start && now - m.start <= m.length())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 동작 중인 유닛이 원래 자리에서 벗어난 만큼 {가로, 세로} */
+    private double[] motionOffset(Combatant c, long now)
+    {
+        double dx = 0;
+        double dy = 0;
+        float s = scale();
+        for (Motion m : motions)
+        {
+            long t = now - m.start;
+            if (m.actor != c || t < 0 || t > m.length())
+            {
+                continue;
+            }
+            if (m.target == null)
+            {
+                dy -= 14 * s * Math.sin(Math.PI * t / CAST_MS);      // 제자리에서 솟아오른다
+                continue;
+            }
+            double gap = unitX(m.target) - unitX(c);
+            double dir = Math.signum(gap);
+            double dist = gap - dir * 64 * s;                         // 적 바로 앞까지
+            double back = -dir * 14 * s;                              // 살짝 물러났다가
+            if (t < 140)
+            {
+                dx += back * ease(t / 140.0);
+            }
+            else if (t < IMPACT_MS)
+            {
+                dx += back + (dist - back) * ease((t - 140) / (double) (IMPACT_MS - 140));    // 빠르게 달려든다
+            }
+            else
+            {
+                dx += dist * (1 - ease((t - IMPACT_MS) / (double) (LUNGE_MS - IMPACT_MS)));  // 돌아온다
+            }
+        }
+        return new double[] { dx, dy };
+    }
+
+    /* 맞는 순간(또는 기술을 쓰는 순간)에 대상 주위로 퍼지는 파문 */
+    private void paintMotionRings(Graphics2D g, long now)
+    {
+        motions.removeIf(m -> now - m.start > 900);
+        float s = scale();
+        for (Motion m : motions)
+        {
+            long t = now - m.start - m.impact();
+            if (t < 0 || t > 360)
+            {
+                continue;
+            }
+            double k = t / 360.0;
+            for (Combatant r : m.rings)
+            {
+                int cx = unitX(r);
+                int cy = groundY() - (int) (Figures.heightOf(r) * s * 0.5);
+                double rad = (16 + 52 * k) * s;
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(new Color(m.color.getRed(), m.color.getGreen(), m.color.getBlue(), (int) (230 * (1 - k))));
+                g2.setStroke(new BasicStroke((float) (1 + 5 * (1 - k))));
+                g2.draw(new Ellipse2D.Double(cx - rad, cy - rad, rad * 2, rad * 2));
+                g2.dispose();
+            }
+        }
+    }
+
+    /* 지금 행동하는 유닛 머리 위의 ▼ 표시 */
+    private void paintTurnMarker(Graphics2D g, Combatant c, int x, int gy, boolean ally, long now)
+    {
+        float s = scale();
+        int top = gy - (int) (Figures.heightOf(c) * s);
+        int tip = Math.max(112, top - (ally ? 22 : 118)) + (int) (4 * Math.sin(now / 170.0));
+        int w = (int) (11 * s);
+        int[] xs = { x - w, x + w, x };
+        int[] ys = { tip - (int) (15 * s), tip - (int) (15 * s), tip };
+        g.setColor(Color.BLACK);
+        g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawPolygon(xs, ys, 3);
+        g.setColor(ally ? GOLD : new Color(0xE0503F));
+        g.fillPolygon(xs, ys, 3);
     }
 
     /* 살아 있는 몬스터 머리 위에 다음 행동을 보여 준다 */
@@ -699,7 +908,7 @@ class ScenePanel extends JPanel
             x1 = unitX(hoverUnit);
             y1 = groundY() - Figures.heightOf(hoverUnit) * s * 0.55;
         }
-        boolean toAllies = aim == Skill.Target.ALLY || aim == Skill.Target.ALL_ALLIES;
+        boolean toAllies = aim == Skill.Target.ALLY || aim == Skill.Target.ALL_ALLIES || aim == Skill.Target.SELF;
         Color base = toAllies ? new Color(110, 220, 120) : new Color(0xD64532);
         Color color = locked ? base : new Color(0xE3B74D);
 
@@ -746,6 +955,10 @@ class ScenePanel extends JPanel
         for (Floater f : floaters)
         {
             long age = now - f.born;
+            if (age < 0)
+            {
+                continue;
+            }
             int x = unitX(f.unit) + f.dx;
             int y = groundY() - (int) (Figures.heightOf(f.unit) * s) - 10 - f.dy - (int) (age * 0.05);
             float alpha = age < 800 ? 1f : Math.max(0f, 1f - (age - 800) / 500f);
@@ -768,34 +981,84 @@ class ScenePanel extends JPanel
         }
     }
 
-    private void paintHeader(Graphics2D g, int w)
+    private void paintHeader(Graphics2D g, int w, long now)
     {
         g.setFont(TITLE);
-        drawShadowed(g, "제 " + session.getRound() + " 라운드", w / 2, 36, PARCH);
-        g.setFont(UI_BOLD);
-        String text;
-        Color color;
-        if (aim != null && hint != null)
+        drawShadowed(g, "제 " + session.getRound() + " 라운드", w / 2, 34, PARCH);
+        String text = "";
+        Color color = PARCH;
+        if (session.getPhase() == BattleSession.Phase.PLAYER)
         {
-            text = hint;
-            color = new Color(0x7BE08A);
-        }
-        else if (session.getPhase() == BattleSession.Phase.PLAYER)
-        {
-            text = session.current().getName() + "의 차례";
+            text = "▶ " + session.current().getName() + "의 차례";
             color = GOLD;
         }
         else if (session.getPhase() == BattleSession.Phase.ENEMY)
         {
-            text = "적의 차례";
-            color = BLOOD;
+            text = "◀ 적의 차례";
+            color = new Color(0xE0503F);
         }
-        else
+        g.setFont(TURN);
+        drawShadowed(g, text, w / 2, 64, color);
+
+        // 둘째 줄: 대상을 고르는 중이면 안내, 아니면 방금 일어난 행동
+        g.setFont(UI_BOLD);
+        if (aim != null && hint != null)
         {
-            text = "";
-            color = PARCH;
+            drawShadowed(g, hint, w / 2, 90, new Color(0x7BE08A));
+            return;
         }
-        drawShadowed(g, text, w / 2, 58, color);
+        long age = now - announceSince;
+        if (announce != null && age < 2600)
+        {
+            float alpha = age < 1900 ? 1f : Math.max(0f, 1f - (age - 1900) / 700f);
+            FontMetrics fm = g.getFontMetrics();
+            int tw = fm.stringWidth(announce) + 30;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setComposite(AlphaComposite.SrcOver.derive(alpha));
+            g2.setColor(new Color(0, 0, 0, 150));
+            g2.fillRoundRect(w / 2 - tw / 2, 74, tw, 28, 14, 14);
+            g2.setColor(announceColor);
+            g2.setStroke(new BasicStroke(1.5f));
+            g2.drawRoundRect(w / 2 - tw / 2, 74, tw, 28, 14, 14);
+            g2.setFont(g.getFont());
+            g2.setColor(PARCH);
+            g2.drawString(announce, w / 2 - fm.stringWidth(announce) / 2, 93);
+            g2.dispose();
+        }
+        else if (session.getPhase() == BattleSession.Phase.PLAYER)
+        {
+            drawShadowed(g, "아래에서 행동을 고르세요", w / 2, 90, new Color(0xB8A98A));
+        }
+    }
+
+    /* 처음에 커졌다가 제자리로 돌아오고, 끝에서 사라진다 */
+    private void paintCallout(Graphics2D g, int w, int h, long now)
+    {
+        long age = now - calloutSince;
+        if (callout == null || age > 1500)
+        {
+            return;
+        }
+        double pop = 1 + 0.5 * (1 - ease(age / 220.0));
+        float alpha = age < 1100 ? 1f : Math.max(0f, 1f - (age - 1100) / 400f);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.SrcOver.derive(alpha));
+        g2.setFont(BIG);
+        FontMetrics fm = g2.getFontMetrics();
+        g2.translate(w / 2.0, h * 0.34);
+        g2.scale(pop, pop);
+        int tx = -fm.stringWidth(callout) / 2;
+        g2.setColor(Color.BLACK);
+        for (int dx = -4; dx <= 4; dx += 4)
+        {
+            for (int dy = -4; dy <= 4; dy += 4)
+            {
+                g2.drawString(callout, tx + dx, dy);
+            }
+        }
+        g2.setColor(calloutColor);
+        g2.drawString(callout, tx, 0);
+        g2.dispose();
     }
 
     private void paintBanner(Graphics2D g, int w, int h, long now)

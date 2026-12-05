@@ -196,9 +196,21 @@ public abstract class Monster extends GameCharacter implements Combatant
 
     /* ---- 피해 ---- */
 
-    /* 방어도가 먼저 피해를 흡수하고 남은 피해가 체력에 들어간다 */
+    /* 방어도가 남아 있으면 물리 피해가 25% 줄고(버림), 방어도가 먼저 피해를 흡수하고 남은 피해가 체력에 들어간다 */
     @Override
     public int takeDamage(int amount)
+    {
+        return receive(armor > 0 ? amount * 3 / 4 : amount);
+    }
+
+    /* 마법 피해는 25% 경감을 받지 않는다 */
+    @Override
+    public int takeMagicDamage(int amount)
+    {
+        return receive(amount);
+    }
+
+    private int receive(int amount)
     {
         int absorbed = Math.min(armor, amount);
         armor -= absorbed;

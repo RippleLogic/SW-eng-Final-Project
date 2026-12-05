@@ -42,6 +42,13 @@ public class LightKnight extends PartyMember
         });
     }
 
+    /* 민첩 수치가 그대로 합동공격 확률이다 (민첩 50이면 50%) */
+    @Override
+    public double getCombinedChance()
+    {
+        return Math.min(1.0, getAgility() / 100.0);
+    }
+
     /* 패시브: 합동공격 성공 시 준 피해량만큼의 방어도를 전체 아군에게 1턴 동안 부여한다 */
     @Override
     public void onCombinedAttack(int damage)

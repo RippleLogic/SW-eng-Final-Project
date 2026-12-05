@@ -15,7 +15,7 @@ public final class BattleEvent
         BASIC_ATTACK,     // 아군의 기본 공격. actor, target, value = 준 피해량(방어도 계산 전)
         SKILL_USED,       // 아군의 스킬 사용. actor, detail = 스킬 이름, target = 아군 대상(없으면 null)
         WAIT,             // 아군이 턴을 넘김. actor
-        COMBINED_ATTACK,  // 합동공격 시작
+        COMBINED_ATTACK,  // 합동공격. actor = 함께 공격한 민첩 아군, target = 공격받은 적, value = 준 피해량(방어도 계산 전)
         MONSTER_ACT,      // 적의 행동. actor, detail = 행동 설명(intent)
         PASSIVE_TRIGGERED, // 패시브 발동. actor = 패시브를 가진 아군, target = 영향받은 쪽(없으면 null), detail = 내용, value = 관련 수치
         HEALTH_CHANGED,   // 체력 변화. target, from -> to
@@ -117,7 +117,7 @@ public final class BattleEvent
             case WAIT:
                 return actor + "은(는) 턴을 넘겼다.";
             case COMBINED_ATTACK:
-                return "합동공격!";
+                return "합동 공격! " + actor + "의 공격 -> " + target + " (" + value + ")";
             case MONSTER_ACT:
                 return actor + " [" + detail + "]";
             case PASSIVE_TRIGGERED:

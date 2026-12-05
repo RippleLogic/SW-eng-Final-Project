@@ -23,8 +23,8 @@ public class BattleSessionTest
         return new ArrayList<>(List.of(new Paladin("팔라딘"), new Priest("사제"), new LightKnight("기사")));
     }
 
-    /* 선공 진영을 정해 주는 난수 (true면 아군 선공) */
-    static Random fixed(boolean allyFirst)
+    /* 선공 진영(true면 아군 선공)과 합동공격 판정값(roll이 확률보다 작으면 발동)을 정해 주는 난수 */
+    static Random rolled(boolean allyFirst, double roll)
     {
         return new Random()
         {
@@ -33,7 +33,37 @@ public class BattleSessionTest
             {
                 return allyFirst;
             }
+
+            @Override
+            public double nextDouble()
+            {
+                return roll;
+            }
         };
+    }
+
+    /* 합동공격이 일어나지 않는 난수 */
+    static Random fixed(boolean allyFirst)
+    {
+        return rolled(allyFirst, 0.99);
+    }
+
+    static BattleSession sessionRoll(List<PartyMember> p, List<Monster> m, double roll)
+    {
+        return new BattleSession(p, m, msg -> { }, rolled(true, roll));
+    }
+
+    static long combinedCount(BattleSession s)
+    {
+        return s.getEvents().stream().filter(x -> x.getType() == BattleEvent.Type.COMBINED_ATTACK).count();
+    }
+
+    static void toPlayer(BattleSession s)
+    {
+        while (s.getPhase() == BattleSession.Phase.ENEMY)
+        {
+            s.enemyStep();
+        }
     }
 
     static BattleSession session(List<Monster> monsters, boolean allyFirst)
@@ -133,7 +163,7 @@ public class BattleSessionTest
         PartyMember front = s2.getAllies().get(0);
         int armorBefore = front.getArmor();
         s2.enemyStep();
-        check("몬스터: 일반몹1은 전열의 방어도를 깎는다", front.getArmor() == armorBefore - 10);
+        check("몬스터: 일반몹1은 전열의 방어도를 깎는다 (공격 10이 방어도로 25% 줄어 7)", front.getArmor() == armorBefore - 7);
         check("몬스터: 다음 행동 예고가 나온다", m1.intent().equals("공격 10"));
 
         // --- 소환 ---
@@ -142,18 +172,49 @@ public class BattleSessionTest
         playToEnd(s3);
         check("소환: 정예 전투에서 몬스터가 늘어난다", s3.getMonsters().size() > 1);
 
-        // --- 합동공격: 아군 행동을 모두 소모하고 적 차례로 ---
-        BattleSession s4 = session(mobs(new NormalMob1(), new NormalMob3()), true);
-        check("합동공격: 라운드 시작에는 가능", s4.canCombine());
-        s4.combinedAttack();
-        check("합동공격: 쿨타임이 걸린다", s4.getCombinedCooldown() == 3);
-        check("합동공격: 아군 행동이 끝나고 적 차례", s4.getPhase() == BattleSession.Phase.ENEMY);
-        while (s4.getPhase() == BattleSession.Phase.ENEMY)
-        {
-            s4.enemyStep();
-        }
-        check("합동공격: 다음 라운드에서는 쿨타임 중이라 불가",
-                s4.getPhase() != BattleSession.Phase.PLAYER || !s4.canCombine());
+        // --- 합동공격: 아군이 기본 공격을 하면 민첩 아군(기사, 민첩 50)이 50% 확률로 함께 공격한다 ---
+        BattleSession s4 = sessionRoll(party(), mobs(new EliteMob1(), new NormalMob3()), 0.0);
+        s4.basicAttack(); // 팔라딘(50)이 정예(방어도 10, 체력 80)를 공격 -> 25% 줄어 37, 방어도 10 소모 후 체력 53, 합동공격으로 기사(20)가 이어서 -> 체력 33
+        BattleEvent comb = s4.getEvents().stream()
+                .filter(x -> x.getType() == BattleEvent.Type.COMBINED_ATTACK).findFirst().orElse(null);
+        check("합동공격: 확률에 걸리면 기사가 같은 적을 함께 공격한다",
+                comb != null && comb.getActor().equals("기사") && comb.getTarget().equals("정예몹1") && comb.getValue() == 20);
+        check("합동공격: 두 공격의 피해가 모두 들어간다 (체력 80 -> 53 -> 33)", s4.getMonsters().get(0).getHealth() == 33);
+        toPlayer(s4);
+        check("합동공격: 발동해도 아군의 다음 차례(사제)로 이어진다",
+                s4.getPhase() == BattleSession.Phase.PLAYER && s4.current().getName().equals("사제"));
+        s4.basicAttack();
+        check("합동공격: 한 사이클에 한 번만 (사제의 공격에는 판정하지 않는다)", combinedCount(s4) == 1);
+        toPlayer(s4);
+        check("합동공격: 기사 차례에는 판정하지 않는다", s4.current().getName().equals("기사"));
+        s4.basicAttack();
+        check("합동공격: 기사의 공격에도 발동하지 않는다", combinedCount(s4) == 1);
+        toPlayer(s4);
+        check("합동공격: 다음 사이클이 시작되었다", s4.getRound() == 2 && s4.current().getName().equals("팔라딘"));
+        s4.basicAttack();
+        check("합동공격: 다음 사이클에는 다시 발동할 수 있다", combinedCount(s4) == 2);
+
+        BattleSession s4b = sessionRoll(party(), mobs(new EliteMob1()), 0.49);
+        s4b.basicAttack();
+        BattleSession s4c = sessionRoll(party(), mobs(new EliteMob1()), 0.5);
+        s4c.basicAttack();
+        check("합동공격: 확률은 민첩 수치 그대로 (판정값 0.49는 발동, 0.5는 발동 안 함)",
+                combinedCount(s4b) == 1 && combinedCount(s4c) == 0);
+
+        List<PartyMember> stunnedKnight = party();
+        stunnedKnight.get(2).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        BattleSession s4d = sessionRoll(stunnedKnight, mobs(new EliteMob1()), 0.0);
+        s4d.basicAttack();
+        check("합동공격: 기절한 기사는 함께하지 못한다", combinedCount(s4d) == 0);
+
+        BattleSession s4e = sessionRoll(party(), mobs(new EliteMob1()), 0.0);
+        s4e.useSkill(s4e.current().getSkills().get(0), s4e.frontEnemy()); // 팔라딘 방패 강타
+        check("합동공격: 기본 공격이 아니면 판정하지 않는다", combinedCount(s4e) == 0);
+
+        List<PartyMember> knightFirst = new ArrayList<>(List.of(new LightKnight("기사"), new Paladin("팔라딘"), new Priest("사제")));
+        BattleSession s4f = sessionRoll(knightFirst, mobs(new EliteMob1()), 0.0);
+        s4f.basicAttack();
+        check("합동공격: 민첩 직업의 첫 차례에도 자기 공격에는 판정하지 않는다", combinedCount(s4f) == 0);
 
         // --- 기절한 아군은 건너뛴다 ---
         List<PartyMember> p5 = party();
@@ -254,8 +315,8 @@ public class BattleSessionTest
 
         // --- 패시브 발동이 이벤트로 남는다 ---
         // 기사 패시브: 합동공격 직후
-        BattleSession s12 = session(mobs(new NormalMob1(), new NormalMob3()), true);
-        s12.combinedAttack();
+        BattleSession s12 = sessionRoll(party(), mobs(new EliteMob1(), new NormalMob3()), 0.0);
+        s12.basicAttack(); // 팔라딘의 공격에 합동공격이 발동
         List<BattleEvent> e12 = s12.getEvents();
         int combinedAt = -1;
         int passiveAt = -1;
@@ -290,14 +351,14 @@ public class BattleSessionTest
                 passives.add(owner.getName() + "/" + target + "/" + value));
         direct.start();
         pri.takeDamage(100); // 사제 방어도 10, 남은 90은 팔라딘이 대신 받음
-        check("패시브 이벤트: 팔라딘이 사제의 체력 피해 90을 대신 받음", passives.contains("팔라딘/사제/90"));
+        check("패시브 이벤트: 팔라딘이 사제의 체력 피해 65를 대신 받음", passives.contains("팔라딘/사제/65"));
         kn.takeDamage(1);
         kn.receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
         check("패시브 이벤트: 사제가 기사의 디버프를 해제", passives.contains("사제/기사/0") && !kn.isStunned());
 
         // --- 전투가 끝나면 임시 방어도가 사라진다 ---
-        BattleSession s13 = session(mobs(new EliteMob1()), true);
-        s13.combinedAttack(); // 합동공격으로 정예(체력 80, 방어도 10)를 처치: 40+20+20
+        BattleSession s13 = sessionRoll(party(), mobs(new NormalMob3()), 0.0);
+        s13.basicAttack(); // 팔라딘(50)이 일반몹3(방어도 15, 체력 40)을 체력 5까지 깎고, 합동공격의 기사(20)가 처치
         check("전투 종료: 합동공격으로 승리", s13.getPhase() == BattleSession.Phase.OVER && s13.isVictory());
         check("전투 종료: 임시 방어도가 남지 않는다",
                 s13.getAllies().stream().allMatch(p -> p.getTempArmor() == 0));
@@ -330,8 +391,8 @@ public class BattleSessionTest
         // --- 전투가 끝나면 상태 효과도 사라진다 ---
         List<PartyMember> p14 = party();
         p14.get(2).receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 5));
-        BattleSession s14 = new BattleSession(p14, mobs(new EliteMob1()), msg -> { }, fixed(true));
-        s14.combinedAttack(); // 기사의 피해가 30% 늘어 있어도 정예를 처치한다
+        BattleSession s14 = sessionRoll(p14, mobs(new NormalMob3()), 0.0);
+        s14.basicAttack(); // 기사의 피해가 30% 늘어 있어도(26) 합동공격으로 일반몹3을 처치한다
         check("전투 종료: 상태 효과가 남지 않는다", s14.isVictory() && !p14.get(2).getEffects().has(StatusEffect.Type.DAMAGE_UP));
         List<BattleEvent> e14 = s14.getEvents();
         int cleared = -1;
@@ -377,6 +438,48 @@ public class BattleSessionTest
         }
         check("스킬 대상: 다른 편이나 대상 없음은 거부하고 마나는 쓰지 않는다",
                 wrongSide && noTarget && s16.current().getMana() == s16.current().getMaxMana());
+
+        // --- 턴 종료 패시브: 압력솥 탱커의 장판이 전투 기록에 남는다 ---
+        List<PartyMember> tankParty = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
+        BattleSession s17 = new BattleSession(tankParty, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        s17.basicAttack();
+        BattleEvent fieldEvent = null;
+        boolean fieldDamageLogged = false;
+        for (BattleEvent fe : s17.getEvents())
+        {
+            if (fe.getType() == BattleEvent.Type.PASSIVE_TRIGGERED && fe.getActor().equals("탱커"))
+            {
+                fieldEvent = fe;
+            }
+            if (fe.getType() == BattleEvent.Type.HEALTH_CHANGED && fe.getTarget().equals("일반몹1"))
+            {
+                fieldDamageLogged = true;
+            }
+        }
+        check("턴 종료 패시브: 탱커의 행동이 끝나면 장판 발동이 기록된다", fieldEvent != null && fieldEvent.getValue() == 15);
+        check("턴 종료 패시브: 장판 피해(기본 공격 10 + 15)로 체력 변화가 기록된다",
+                fieldDamageLogged && s17.getMonsters().get(0).getHealth() == 5);
+
+        // --- 기절한 압력솥 탱커의 장판도 발동한다 ---
+        List<PartyMember> stunTank = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
+        stunTank.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        BattleSession s19 = new BattleSession(stunTank, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        check("기절한 탱커: 행동은 건너뛰지만 장판이 적에게 15 피해",
+                s19.getMonsters().get(0).getHealth() == 15 && s19.getPhase() == BattleSession.Phase.ENEMY);
+        Monster nearDead = new NormalMob1();
+        nearDead.takeDamage(20);   // 체력 10
+        List<PartyMember> stunTank2 = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
+        stunTank2.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        BattleSession s20 = new BattleSession(stunTank2, mobs(nearDead), msg -> { }, fixed(true));
+        check("기절한 탱커: 장판으로 마지막 적이 쓰러지면 전투가 끝난다",
+                s20.getPhase() == BattleSession.Phase.OVER && s20.isVictory());
+
+        // --- 자신 대상 스킬: 광전사의 피의 방벽 ---
+        BattleSession s18 = new BattleSession(new ArrayList<>(List.of(new Berserker("광전사"), new Paladin("팔라딘"), new Priest("사제"))),
+                mobs(new NormalMob1()), msg -> { }, fixed(true));
+        Skill wall = s18.current().getSkills().get(1);
+        check("자신 대상 스킬: 대상을 고르지 않는다", !wall.needsTarget() && s18.useSkill(wall, null));
+        check("자신 대상 스킬: 방어도가 생긴다", s18.getAllies().get(0).getTempArmor() == 80);
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

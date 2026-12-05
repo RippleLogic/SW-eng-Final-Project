@@ -11,13 +11,11 @@ import java.util.function.Consumer;
 /* 턴 진행 규칙. UI와 분리되어 있고, 일어난 일은 BattleEvent로 기록한다.
    화면은 getEvents()로 읽거나 addListener로 받는다. logger에는 같은 내용이 글자로 나간다.
    라운드마다 선공 진영을 무작위로 정하고, 3대3이면 A1-B1-B2-A2-A3-B3 순서로 행동한다.
-   아군 차례에는 UI가 basicAttack, useSkill, skipTurn, combinedAttack 중 하나를 부르고,
+   아군 차례에는 UI가 basicAttack, useSkill, skipTurn 중 하나를 부르고,
    적 차례에는 UI가 enemyStep을 부른다. */
 public class BattleSession
 {
     public enum Phase { PLAYER, ENEMY, OVER }
-
-    private static final int COMBINED_COOLDOWN = 3;
 
     private final Battle battle;
     private final List<PartyMember> allies;
@@ -30,8 +28,7 @@ public class BattleSession
     private int round = 1;
     private List<Combatant> order = new ArrayList<>(); // 이번 라운드의 행동 순서
     private int pos = 0;                               // order에서 지금 행동할 차례
-    private boolean roundFresh = true;   // 이번 라운드에 아직 아군이 행동하지 않았는가
-    private int combinedCooldown = 0;
+    private boolean combinedThisRound = false;   // 이번 라운드(아군 한 사이클)에 합동공격이 이미 일어났는가
     private boolean victory = false;
     private Monster lastEnemy = null;    // 방금 행동한 적 (UI 강조용)
 
@@ -108,11 +105,6 @@ public class BattleSession
         return victory;
     }
 
-    public int getCombinedCooldown()
-    {
-        return combinedCooldown;
-    }
-
     /* 지금 행동할 아군. 아군 차례가 아니면 null */
     public PartyMember current()
     {
@@ -129,11 +121,6 @@ public class BattleSession
         return lastEnemy;
     }
 
-    public boolean canCombine()
-    {
-        return phase == Phase.PLAYER && roundFresh && combinedCooldown == 0;
-    }
-
     /* ---- 아군 행동 ---- */
 
     public void basicAttack()
@@ -143,7 +130,37 @@ public class BattleSession
         int damage = m.damageOf(m.getStrength());
         tracked(event(BattleEvent.Type.BASIC_ATTACK, m.getName(), target.getName(), null, damage, 0, 0),
                 () -> target.takeDamage(damage));
-        finishAction();
+        finishAction(() -> tryCombinedAttack(m, damage));
+    }
+
+    /* 합동공격: 아군이 기본 공격을 끝내면, 민첩 아군이 자신의 확률(getCombinedChance)로 같은 적을 함께 공격한다.
+       아군 한 사이클(한 라운드)에 한 번만 일어나고, 민첩 아군 자신의 공격에는 판정하지 않는다.
+       발동해도 아군의 행동 순서는 그대로 이어진다. */
+    private void tryCombinedAttack(PartyMember attacker, int attackerDamage)
+    {
+        Combatant target = battle.frontEnemy();
+        if (combinedThisRound || target == null)
+        {
+            return;
+        }
+        for (PartyMember partner : allies)
+        {
+            double chance = partner.getCombinedChance();
+            if (partner == attacker || partner.isDead() || partner.isStunned()
+                    || chance <= 0 || random.nextDouble() >= chance)
+            {
+                continue;
+            }
+            combinedThisRound = true;
+            int damage = partner.damageOf(partner.getStrength());
+            tracked(event(BattleEvent.Type.COMBINED_ATTACK, partner.getName(), target.getName(), null, damage, 0, 0), () ->
+            {
+                target.takeDamage(damage);
+                attacker.onCombinedAttack(attackerDamage);
+                partner.onCombinedAttack(damage);
+            });
+            return;
+        }
     }
 
     /* target은 적이나 아군 한 명을 고르는 스킬(Skill.Target.ENEMY, ALLY)에서만 쓰고, 그 밖에는 null이다.
@@ -170,7 +187,7 @@ public class BattleSession
         Combatant chosen = target;
         tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), chosen != null ? chosen.getName() : null,
                 skill.getName(), 0, 0, 0), () -> skill.use(m, battle, chosen));
-        finishAction();
+        finishAction(null);
         return true;
     }
 
@@ -178,55 +195,7 @@ public class BattleSession
     {
         PartyMember m = requireActor();
         emit(BattleEvent.Type.WAIT, m.getName(), null, null, 0, 0, 0);
-        finishAction();
-    }
-
-    /* 합동공격: 이번 라운드에 아군이 아직 행동하지 않았을 때만 가능.
-       행동 가능한 아군 전원이 선두 적을 공격하고, 이번 라운드의 아군 행동을 모두 마친다. */
-    public void combinedAttack()
-    {
-        requireActor();
-        if (!canCombine())
-        {
-            return;
-        }
-        Map<PartyMember, Integer> dealt = new LinkedHashMap<>();
-        List<Combatant> rest = order.subList(pos, order.size()); // 아직 행동하지 않은 차례들
-        tracked(event(BattleEvent.Type.COMBINED_ATTACK, null, null, null, 0, 0, 0), () ->
-        {
-            for (PartyMember m : allies)
-            {
-                Combatant target = battle.frontEnemy();
-                if (m.isDead() || m.isStunned() || target == null)
-                {
-                    continue;
-                }
-                int damage = m.damageOf(m.getStrength());
-                target.takeDamage(damage);
-                dealt.put(m, damage);
-            }
-            // 아직 행동하지 않은 아군은 이 공격으로 행동을 마친 것으로 친다.
-            // 패시브가 주는 임시 방어도가 바로 사라지지 않도록 패시브보다 먼저 처리한다.
-            for (Combatant c : rest)
-            {
-                if (c instanceof PartyMember)
-                {
-                    ((PartyMember) c).endTurn();
-                }
-            }
-            for (Map.Entry<PartyMember, Integer> e : dealt.entrySet())
-            {
-                e.getKey().onCombinedAttack(e.getValue());
-            }
-        });
-        combinedCooldown = COMBINED_COOLDOWN;
-        roundFresh = false;
-        rest.removeIf(c -> c instanceof PartyMember);
-        if (checkEnd())
-        {
-            return;
-        }
-        advance();
+        finishAction(null);
     }
 
     /* ---- 적 행동: 호출할 때마다 적 1마리가 행동한다. 다음 차례도 적이면 true ---- */
@@ -291,7 +260,7 @@ public class BattleSession
         List<Combatant> enemies = new ArrayList<>(battle.getEnemies());
         order = new ArrayList<>(allyFirst ? actionOrder(allies, enemies) : actionOrder(enemies, allies));
         pos = 0;
-        roundFresh = true;
+        combinedThisRound = false;
         lastEnemy = null;
         emit(BattleEvent.Type.ROUND_START, null, null, allyFirst ? "ALLY" : "ENEMY", 0, 0, 0);
         for (Monster m : getMonsters())
@@ -325,7 +294,12 @@ public class BattleSession
                 }
                 emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0);
                 m.endTurn();
+                diffAround(m::onTurnEnd);   // 기절해도 턴 종료 패시브(압력솥 장판)는 발동한다
                 pos++;
+                if (checkEnd())
+                {
+                    return;
+                }
             }
             else
             {
@@ -339,17 +313,20 @@ public class BattleSession
     private void endRound()
     {
         round++;
-        if (combinedCooldown > 0)
-        {
-            combinedCooldown--;
-        }
         startRound();
     }
 
-    private void finishAction()
+    /* 행동을 마친다. bonus는 행동자의 턴 종료 처리 직후에 할 일(합동공격 등), 없으면 null.
+       합동공격이 주는 임시 방어도가 행동자의 턴 종료에 바로 사라지지 않도록 그 뒤에 실행한다. */
+    private void finishAction(Runnable bonus)
     {
-        roundFresh = false;
-        ((PartyMember) order.get(pos)).endTurn();
+        PartyMember actor = (PartyMember) order.get(pos);
+        actor.endTurn();
+        diffAround(actor::onTurnEnd);
+        if (bonus != null)
+        {
+            bonus.run();
+        }
         pos++;
         if (checkEnd())
         {
@@ -446,6 +423,17 @@ public class BattleSession
     {
         Map<Combatant, Object[]> before = snapshot();
         emit(header);          // 행동 이벤트가 먼저, 행동 중 발동한 패시브와 변화가 그 뒤에 이어진다
+        diffAround(before, action);
+    }
+
+    /* 헤더 없이 action이 일으킨 변화만 기록한다 (턴 종료 패시브 등) */
+    private void diffAround(Runnable action)
+    {
+        diffAround(snapshot(), action);
+    }
+
+    private void diffAround(Map<Combatant, Object[]> before, Runnable action)
+    {
         action.run();
         Map<Combatant, Object[]> after = snapshot();
         for (Combatant c : after.keySet())

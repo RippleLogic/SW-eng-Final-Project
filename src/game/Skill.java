@@ -10,6 +10,7 @@ public abstract class Skill
         ENEMY,          // 적 한 명을 직접 고른다
         ALL_ENEMIES,    // 적 전체
         ALLY,           // 아군 한 명을 직접 고른다 (자신 포함)
+        SELF,           // 사용자 자신. 대상을 고르지 않는다.
         ALL_ALLIES      // 아군 전체
     }
 
@@ -59,9 +60,24 @@ public abstract class Skill
         return target == Target.ENEMY || target == Target.ALLY;
     }
 
-    public boolean canUse(PartyMember user)
+    public final boolean canUse(PartyMember user)
     {
-        return cooldownLeft == 0 && user.getMana() >= manaCost;
+        return unusableReason(user) == null;
+    }
+
+    /* 지금 사용하지 못하는 이유. 사용할 수 있으면 null.
+       직업이 마나와 쿨타임 말고 다른 조건을 두려면 오버라이딩하고, 먼저 super를 불러 그 결과가 null일 때만 자기 조건을 본다. */
+    public String unusableReason(PartyMember user)
+    {
+        if (cooldownLeft > 0)
+        {
+            return "쿨타임 중입니다 (" + cooldownLeft + "턴)";
+        }
+        if (user.getMana() < manaCost)
+        {
+            return "마나가 부족합니다 (필요 " + manaCost + ", 현재 " + user.getMana() + ")";
+        }
+        return null;
     }
 
     /* 마나를 소모하고 쿨타임을 건 뒤 효과를 적용한다. 사용하지 못하면 false */

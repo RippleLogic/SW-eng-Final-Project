@@ -208,30 +208,25 @@ public class GameWindow extends JFrame
     private void showHelp()
     {
         JOptionPane.showMessageDialog(this,
-                "1~4층의 적을 물리치고 5층의 보스를 쓰러뜨리면 클리어입니다.\n"
-                + "체력, 방어도, 마나는 다음 층으로 이어집니다.\n\n"
+                "지도에서 길을 골라 올라가며 15층의 보스를 쓰러뜨리면 클리어입니다.\n"
+                + "● 일반, ◆ 정예, ★ 보스, ✚ 정비. 체력, 방어도, 마나는 다음 층으로 이어집니다.\n\n"
                 + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
-                + "아군 대상 스킬: 스킬을 누른 뒤 아군 클릭 (Esc: 취소)\n"
-                + "합동공격: 라운드의 첫 아군 행동 전에만 가능\n"
+                + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (기본 공격은 맨 앞의 적만, Esc / 우클릭: 취소)\n"
+                + "팔라딘이 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
+                + "합동 공격: 아군이 공격하면 민첩 직업(기사)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
                 + "상태 확인: 캐릭터 위에 마우스 올리기\n"
                 + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
                 "게임 방법", JOptionPane.PLAIN_MESSAGE);
     }
 
+    /* 팔라딘이 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
     private void newGame()
     {
-        String[] names = { "사제", "기사" };
-        int pick = JOptionPane.showOptionDialog(this,
-                "팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
-                "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
-        if (pick != JOptionPane.CLOSED_OPTION)
-        {
-            startRun(pick);
-        }
+        startRun();
     }
 
-    /* 파티를 새로 만들고 1스테이지부터 시작한다. guardIndex: 0 = 사제, 1 = 기사 */
-    void startRun(int guardIndex)
+    /* 파티를 새로 만들고 지도 선택부터 시작한다 */
+    void startRun()
     {
         enemyTimer.stop();
         logArea.setText("");
@@ -239,11 +234,8 @@ public class GameWindow extends JFrame
         Paladin paladin = new Paladin("팔라딘");
         Priest priest = new Priest("사제");
         LightKnight knight = new LightKnight("기사");
-        PartyMember guardPick = guardIndex == 1 ? knight : priest;
-        paladin.guard(guardPick);
 
         run = new Run(new ArrayList<>(List.of(paladin, priest, knight)));
-        appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");
         cards.show(screens, "battle");
         chooseNext();
     }
@@ -281,10 +273,156 @@ public class GameWindow extends JFrame
         stageLabel.setText("스테이지 " + node.getLevel() + " / " + StageMap.LAST_LEVEL
                 + (node.getKind() == StageMap.Kind.BOSS ? "  [보스]" : node.getKind() == StageMap.Kind.ELITE ? "  [정예]" : ""));
         appendLog("=== 스테이지 " + node.getLevel() + " ===");
+        chooseGuard();
         session = run.startStage(node, this::appendLog);
         scene.setSession(session);
+        session.addListener(this::onEvent);
         refreshHud();
         proceed();
+    }
+
+    /* ---- 일어난 일 -> 공격 동작과 안내 문장 ---- */
+
+    private Combatant unitNamed(String name)
+    {
+        if (name == null)
+        {
+            return null;
+        }
+        for (PartyMember p : session.getAllies())
+        {
+            if (p.getName().equals(name))
+            {
+                return p;
+            }
+        }
+        for (Monster m : session.getMonsters())
+        {
+            if (m.getName().equals(name))
+            {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private List<Combatant> alive(List<? extends Combatant> units)
+    {
+        List<Combatant> result = new ArrayList<>();
+        for (Combatant c : units)
+        {
+            if (!c.isDead())
+            {
+                result.add(c);
+            }
+        }
+        return result;
+    }
+
+    private void onEvent(BattleEvent e)
+    {
+        Color enemyColor = new Color(0xE0503F);
+        Combatant actor = unitNamed(e.getActor());
+        Combatant target = unitNamed(e.getTarget());
+        switch (e.getType())
+        {
+            case BASIC_ATTACK:
+                scene.attack(actor, target, 0);
+                scene.announce(e.getActor() + "  공격  →  " + e.getTarget(), GOLD);
+                break;
+            case SKILL_USED:
+                skillMotion(e, actor, target);
+                break;
+            case WAIT:
+                scene.announce(e.getActor() + "  대기", GOLD);
+                break;
+            case COMBINED_ATTACK:
+                scene.attack(actor, target, 300);        // 먼저 공격한 아군 뒤에 이어서 달려든다
+                scene.callout("합동 공격!", new Color(0xB98BF0));
+                scene.announce(e.getActor() + "  —  합동 공격  →  " + e.getTarget(), new Color(0xB98BF0));
+                break;
+            case MONSTER_ACT:
+            {
+                Monster m = (Monster) actor;
+                PartyMember victim = m.intentTarget(session.getAllies());
+                String text = e.getActor() + "  —  " + e.getDetail();
+                if (m.intentType().isAttack() && victim != null)
+                {
+                    scene.attack(m, victim, 0);
+                    text += "  →  " + victim.getName();
+                }
+                else
+                {
+                    Color c = m.intentType() == Monster.Intent.HEAL ? new Color(0x6FE07C)
+                            : m.intentType() == Monster.Intent.SUMMON ? new Color(0xB07CE8) : new Color(0xF0A030);
+                    scene.cast(m, List.of(), c, 0);
+                }
+                scene.announce(text, enemyColor);
+                break;
+            }
+            case TURN_SKIPPED:
+                scene.announce(e.getActor() + "  기절  —  행동하지 못한다", new Color(0x9A9A9A));
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
+    {
+        String text = e.getActor() + "  —  " + e.getDetail();
+        if (target instanceof Monster)
+        {
+            scene.attack(actor, target, 0);
+            text += "  →  " + e.getTarget();
+        }
+        else if (target != null)
+        {
+            scene.cast(actor, List.of(target), new Color(0x6FE07C), 0);
+            text += "  →  " + e.getTarget();
+        }
+        else
+        {
+            Skill skill = null;
+            for (Skill s : ((PartyMember) actor).getSkills())
+            {
+                if (s.getName().equals(e.getDetail()))
+                {
+                    skill = s;
+                }
+            }
+            boolean foes = skill != null && skill.getTarget() == Skill.Target.ALL_ENEMIES;
+            boolean self = skill != null && skill.getTarget() == Skill.Target.SELF;
+            scene.cast(actor, foes ? alive(session.getMonsters()) : self ? List.of(actor) : alive(session.getAllies()),
+                    foes ? new Color(0xF0A030) : new Color(0x5AA2F0), 0);
+            text += foes ? "  →  적 전체" : self ? "" : "  →  아군 전체";
+        }
+        scene.announce(text, GOLD);
+    }
+
+    /* 전투를 시작하기 전에 팔라딘이 이번 전투에서 지킬 아군을 고른다. 창을 닫으면 첫 번째 아군을 지킨다. */
+    private void chooseGuard()
+    {
+        Paladin paladin = (Paladin) run.getParty().get(0);
+        List<PartyMember> allies = new ArrayList<>();
+        for (PartyMember m : run.getParty())
+        {
+            if (m != paladin && !m.isDead())
+            {
+                allies.add(m);
+            }
+        }
+        if (paladin.isDead() || allies.isEmpty())
+        {
+            return;
+        }
+        String[] names = allies.stream().map(PartyMember::getName).toArray(String[]::new);
+        int pick = JOptionPane.showOptionDialog(this,
+                "이번 전투에서 팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
+                "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+        PartyMember guarded = allies.get(Math.max(pick, 0));
+        paladin.guard(guarded);
+        appendLog("팔라딘이 " + guarded.getName() + "을(를) 지킨다.");
     }
 
     /* ---- 행동 처리 ---- */
@@ -305,7 +443,8 @@ public class GameWindow extends JFrame
         String who = kind == Skill.Target.FRONT_ENEMY ? "맨 앞의 적을 클릭하세요"
                 : kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
                 : kind == Skill.Target.ALL_ENEMIES ? "적을 클릭하세요 (적 전체에게 적용)"
-                : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
+                : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요"
+                : kind == Skill.Target.SELF ? "자신을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
         pendingAction = action;
         scene.setTargeting(kind, "[" + actionName + "]  " + who + "   (Esc / 우클릭: 취소)");
     }
@@ -460,17 +599,12 @@ public class GameWindow extends JFrame
             for (Skill s : m.getSkills())
             {
                 String sub = "MP " + s.getManaCost() + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");
-                boolean ok = s.canUse(m);
-                String tip = ok ? "마나 " + s.getManaCost() + " 소모"
-                        : (m.getMana() < s.getManaCost() ? "마나가 부족합니다" : "쿨타임 중입니다");
+                String why = s.unusableReason(m);
+                boolean ok = why == null;
+                String tip = ok ? "마나 " + s.getManaCost() + " 소모" : why;
                 addButton(new SkillButton(s.getName(), sub, GOLD_DIM, ok, tip, () -> onSkill(s)));
             }
             skillBar.add(Box.createHorizontalStrut(8));
-            int cd = session.getCombinedCooldown();
-            addButton(new SkillButton("합동공격", session.canCombine() ? "전원 공격" : (cd > 0 ? "쿨 " + cd : "첫 행동만"),
-                    new Color(0x7A4FA8), session.canCombine(),
-                    "라운드 시작 시에만 사용 가능. 아군 전원이 선두 적을 공격하고 라운드를 마친다.",
-                    () -> perform(session::combinedAttack)));
             addButton(new SkillButton("턴 넘기기", "", new Color(0x666666), true, "아무것도 하지 않고 턴을 넘긴다",
                     () -> perform(session::skipTurn)));
         }

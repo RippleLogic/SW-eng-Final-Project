@@ -45,6 +45,17 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     {
     }
 
+    /* 이 파티원이 행동을 마친 직후(턴 종료 처리 뒤) 발동하는 패시브. 일으킨 변화는 전투 기록에 남는다. */
+    public void onTurnEnd()
+    {
+    }
+
+    /* 합동공격에 함께하는 확률 (0~1). 민첩 직업만 0보다 크다. 다른 아군이 기본 공격을 했을 때 이 확률로 판정한다. */
+    public double getCombinedChance()
+    {
+        return 0;
+    }
+
     /* 합동공격이 성공했을 때 호출된다. damage는 이 파티원이 준 피해량 */
     public void onCombinedAttack(int damage)
     {
@@ -61,7 +72,23 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     @Override
     public int takeDamage(int amount)
     {
+        return receive(amount, tempArmor > 0 || armor > 0);   // 방어도가 있는 동안 물리 피해 25% 경감
+    }
+
+    @Override
+    public int takeMagicDamage(int amount)
+    {
+        return receive(amount, false);
+    }
+
+    /* reduce가 true면 피해를 25% 줄인 뒤 받는다 (버림). 보호자에게 넘기는 피해는 이미 줄었으니 다시 줄이지 않는다. */
+    private int receive(int amount, boolean reduce)
+    {
         int hit = amount;
+        if (reduce)
+        {
+            amount = amount * 3 / 4;
+        }
         int tempAbsorbed = Math.min(tempArmor, amount);
         tempArmor -= tempAbsorbed;
         amount -= tempAbsorbed;
@@ -76,7 +103,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
                 {
                     battle.passiveTriggered(protector, "체력 피해를 대신 받음", getName(), overflow);
                 }
-                protector.takeDamage(overflow);
+                protector.receive(overflow, false);
             }
             else
             {
@@ -238,6 +265,12 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     public int getMaxMana()
     {
         return maxMana;
+    }
+
+    /* 지능 증가 효과를 반영하지 않은 원래 지능 */
+    public int getBaseIntelligence()
+    {
+        return baseIntelligence;
     }
 
     /* 지능 증가 효과를 반영한 값 */
