@@ -9,9 +9,9 @@ public class NormalMob2 extends Monster
     }
 
     @Override
-    public String intent()
+    public Intent intentType()
     {
-        return "약한 아군 공격 " + damageOf(getAttack());
+        return Intent.ATTACK_WEAKEST;
     }
 
     @Override

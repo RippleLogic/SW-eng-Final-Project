@@ -8,6 +8,7 @@ public class EliteMob1 extends Monster
     private static final double SMASH_MULTIPLIER = 2.5;
 
     private int turn = 0;
+    private Battle current = null;                  // 예고에서 소환할 자리가 있는지 확인할 때 사용
 
     public EliteMob1()
     {
@@ -21,19 +22,31 @@ public class EliteMob1 extends Monster
     }
 
     @Override
-    public String intent()
+    public void onBattleStart(Battle battle)
+    {
+        current = battle;
+    }
+
+    @Override
+    public Intent intentType()
     {
         switch (turn)
         {
             case 0:
-                return "소환";
+                return isFull(current) ? Intent.ATTACK : Intent.SUMMON;
             case 1:
-                return "아군 회복";
+                return Intent.HEAL;
             case 2:
-                return "힘 모으기";
+                return Intent.CHARGE;
             default:
-                return "강타 " + damageOf((int) (getAttack() * SMASH_MULTIPLIER));
+                return Intent.HEAVY_ATTACK;
         }
+    }
+
+    @Override
+    protected double heavyMultiplier()
+    {
+        return SMASH_MULTIPLIER;
     }
 
     @Override
@@ -61,7 +74,7 @@ public class EliteMob1 extends Monster
     /* 일반몹1을 소환한다. 자리가 없으면 소환 대신 일반 공격을 한다. */
     private void summon(Battle battle)
     {
-        if (aliveEnemies(battle) >= MAX_ENEMIES)
+        if (isFull(battle))
         {
             strike(frontAlly(battle), 1.0);
             return;
@@ -80,6 +93,12 @@ public class EliteMob1 extends Monster
                 m.heal((int) (m.getMaxHealth() * HEAL_RATE));
             }
         }
+    }
+
+    /* 살아 있는 적이 상한에 닿아 더 소환할 수 없는가. 전투를 아직 모르면 아니라고 본다. */
+    private boolean isFull(Battle battle)
+    {
+        return battle != null && aliveEnemies(battle) >= MAX_ENEMIES;
     }
 
     private int aliveEnemies(Battle battle)

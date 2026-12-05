@@ -178,12 +178,11 @@ public class RunTest
                     && a.stream().map(Monster::getName).distinct().count() == 3;
             eliteOk &= b.size() == 3 && b.get(2).getGrade() == Monster.Grade.ELITE && b.get(0).getGrade() != Monster.Grade.ELITE
                     && b.stream().map(Monster::getName).distinct().count() == 3;
-            bossOk &= c.size() == 3 && c.stream().allMatch(m -> m.getGrade() == Monster.Grade.ELITE)
-                    && c.stream().map(Monster::getName).distinct().count() == 3;
+            bossOk &= c.size() == 1 && c.get(0).getGrade() == Monster.Grade.MID_BOSS;
         }
         check("구성: 일반 스테이지는 일반 몬스터만, 이름이 겹치지 않는다", normalOk);
         check("구성: 정예 스테이지는 정예 1마리가 맨 뒤에 선다", eliteOk);
-        check("구성: 보스 스테이지는 임시로 이름이 다른 정예 3마리", bossOk);
+        check("구성: 보스 스테이지는 중간 보스 혼자", bossOk);
         check("구성: 1층은 적 2마리", StageFactory.create(sample.getFirstChoices().get(0), random).size() == 2);
         boolean firstElite = false;
         for (int seed = 0; seed < 500 && !firstElite; seed++)

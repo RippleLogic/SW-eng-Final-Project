@@ -1,6 +1,7 @@
 package game;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -57,10 +58,13 @@ public class GameWindow extends JFrame
 
     private Run run;
     private BattleSession session;
-    private PartyMember guardPick;
     private Consumer<Combatant> pendingAction = null;     // 대상을 고르는 중이면, 고른 대상에게 할 일
     private final JLabel stageLabel = new JLabel();
 
+    // 시작 화면과 전투 화면을 바꿔 가며 보여 준다
+    private final CardLayout cards = new CardLayout();
+    private final JPanel screens = new JPanel(cards);
+    private final TitlePanel title = new TitlePanel(this::newGame, this::showHelp, () -> System.exit(0));
     private final ScenePanel scene = new ScenePanel();
     private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 14));
     private final PortraitPanel portrait = new PortraitPanel();
@@ -73,8 +77,15 @@ public class GameWindow extends JFrame
         {
             return;     // 최소화 중에는 다시 그리지 않는다
         }
-        scene.repaint();
-        portrait.repaint();
+        if (title.isShowing())      // 보이는 화면만 다시 그린다
+        {
+            title.repaint();
+        }
+        else
+        {
+            scene.repaint();
+            portrait.repaint();
+        }
     });
 
     public GameWindow()
@@ -137,9 +148,13 @@ public class GameWindow extends JFrame
         hud.add(skillBar, BorderLayout.CENTER);
         hud.add(logScroll, BorderLayout.EAST);
 
-        add(top, BorderLayout.NORTH);
-        add(scene, BorderLayout.CENTER);
-        add(hud, BorderLayout.SOUTH);
+        JPanel battleScreen = new JPanel(new BorderLayout());
+        battleScreen.add(top, BorderLayout.NORTH);
+        battleScreen.add(scene, BorderLayout.CENTER);
+        battleScreen.add(hud, BorderLayout.SOUTH);
+        screens.add(title, "title");        // 먼저 넣은 시작 화면이 처음에 보인다
+        screens.add(battleScreen, "battle");
+        add(screens, BorderLayout.CENTER);
         setSize(1240, 830);
         setMinimumSize(new Dimension(1100, 740));
         setLocationRelativeTo(null);
@@ -190,13 +205,29 @@ public class GameWindow extends JFrame
 
     /* ---- 게임 / 스테이지 시작 ---- */
 
+    private void showHelp()
+    {
+        JOptionPane.showMessageDialog(this,
+                "1~4층의 적을 물리치고 5층의 보스를 쓰러뜨리면 클리어입니다.\n"
+                + "체력, 방어도, 마나는 다음 층으로 이어집니다.\n\n"
+                + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
+                + "아군 대상 스킬: 스킬을 누른 뒤 아군 클릭 (Esc: 취소)\n"
+                + "합동공격: 라운드의 첫 아군 행동 전에만 가능\n"
+                + "상태 확인: 캐릭터 위에 마우스 올리기\n"
+                + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
+                "게임 방법", JOptionPane.PLAIN_MESSAGE);
+    }
+
     private void newGame()
     {
         String[] names = { "사제", "기사" };
         int pick = JOptionPane.showOptionDialog(this,
                 "팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
                 "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
-        startRun(pick == 1 ? 1 : 0);
+        if (pick != JOptionPane.CLOSED_OPTION)
+        {
+            startRun(pick);
+        }
     }
 
     /* 파티를 새로 만들고 1스테이지부터 시작한다. guardIndex: 0 = 사제, 1 = 기사 */
@@ -208,11 +239,12 @@ public class GameWindow extends JFrame
         Paladin paladin = new Paladin("팔라딘");
         Priest priest = new Priest("사제");
         LightKnight knight = new LightKnight("기사");
-        guardPick = guardIndex == 1 ? knight : priest;
+        PartyMember guardPick = guardIndex == 1 ? knight : priest;
         paladin.guard(guardPick);
 
         run = new Run(new ArrayList<>(List.of(paladin, priest, knight)));
         appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");
+        cards.show(screens, "battle");
         chooseNext();
     }
 
@@ -677,7 +709,6 @@ public class GameWindow extends JFrame
             installLook();
             GameWindow w = new GameWindow();
             w.setVisible(true);
-            w.newGame();
         });
     }
 }

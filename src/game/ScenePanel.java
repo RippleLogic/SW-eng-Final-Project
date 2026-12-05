@@ -243,14 +243,15 @@ class ScenePanel extends JPanel
         int cx = getWidth() / 2;
         float s = scale();
         double gap = 85 * s;
-        int slots = Math.max(3, session.getMonsters().size() - 1); // 소환으로 적이 늘어도 화면 안에 둔다
+        List<Monster> monsters = session.getMonsters();
+        int slots = Math.max(3, monsters.size() - 1); // 소환으로 적이 늘어도 화면 안에 둔다
         double spacing = Math.min(170 * s, (cx - gap - 70 * s) / slots);
         int i = session.getAllies().indexOf(c);
         if (i >= 0)
         {
             return (int) (cx - gap - i * spacing);
         }
-        i = session.getMonsters().indexOf(c);
+        i = monsters.indexOf(c);
         return (int) (cx + gap + i * spacing);
     }
 
@@ -309,7 +310,7 @@ class ScenePanel extends JPanel
             sb.append("<br>체력 ").append(m.getHealth()).append("/").append(m.getMaxHealth())
               .append("<br>방어도 ").append(m.getArmor()).append("/").append(m.getMaxArmor())
               .append("<br>공격력 ").append(m.getAttack())
-              .append("<br>다음 행동: ").append(m.isStunned() ? "기절" : m.intent());
+              .append("<br>다음 행동: ").append(IntentIcon.describe(m, session.getAllies()));
         }
         sb.append("<br>상태: ").append(BattleSession.effectsText(c)).append("</html>");
         return sb.toString();
@@ -347,6 +348,7 @@ class ScenePanel extends JPanel
                 }
             }
             paintTargetBracket(g, now);
+            paintIntents(g, now);
             paintAimArrow(g, now);
             paintFloaters(g, now);
         }
@@ -360,7 +362,7 @@ class ScenePanel extends JPanel
     }
 
     /* 화면 배율에 맞춘 크기의 이미지를 돌려준다. 크기가 바뀐 경우에만 painter로 새로 그린다. */
-    private BufferedImage cached(BufferedImage old, Graphics2D g, int w, int h, int transparency,
+    static BufferedImage cached(BufferedImage old, Graphics2D g, int w, int h, int transparency,
                                  Consumer<Graphics2D> painter)
     {
         int pw = Math.max(1, (int) Math.round(w * g.getTransform().getScaleX()));
@@ -538,6 +540,26 @@ class ScenePanel extends JPanel
         paintInfo(g, c, x, gy, active, dead, ally);
     }
 
+    /* 살아 있는 몬스터 머리 위에 다음 행동을 보여 준다 */
+    private void paintIntents(Graphics2D g, long now)
+    {
+        if (session.getPhase() == BattleSession.Phase.OVER)
+        {
+            return;
+        }
+        float s = scale();
+        for (Monster m : session.getMonsters())
+        {
+            if (!m.isDead())
+            {
+                int x = unitX(m);
+                int bob = (int) (3 * Math.sin(now / 300.0 + x));
+                int y = groundY() - (int) (Figures.heightOf(m) * s) - 54 + bob;
+                IntentIcon.draw(g, m, session.getAllies(), x, y);
+            }
+        }
+    }
+
     private void paintInfo(Graphics2D g, Combatant c, int x, int gy, boolean active, boolean dead, boolean ally)
     {
         int bw = 96;
@@ -568,9 +590,6 @@ class ScenePanel extends JPanel
             y += 15;
             bar(g, bx, y, bw, 10, m.getArmor(), m.getMaxArmor(), new Color(0x7D8C97), "방어 " + m.getArmor());
             y += 14;
-            g.setFont(UI);
-            drawShadowed(g, "[" + (m.isStunned() ? "기절" : m.intent()) + "]", x, y + 11, GOLD);
-            y += 16;
         }
         // 상태 효과 아이콘
         List<StatusEffect> list = c.getEffects().getAll();

@@ -11,9 +11,9 @@ public class NormalMob3 extends Monster
     }
 
     @Override
-    public String intent()
+    public Intent intentType()
     {
-        return charging ? "강타 " + damageOf(getAttack() * 2) : "힘 모으기";
+        return charging ? Intent.HEAVY_ATTACK : Intent.CHARGE;
     }
 
     @Override
@@ -25,6 +25,6 @@ public class NormalMob3 extends Monster
             return;
         }
         charging = false;
-        strike(frontAlly(battle), 2.0);
+        strike(frontAlly(battle), heavyMultiplier());
     }
 }
