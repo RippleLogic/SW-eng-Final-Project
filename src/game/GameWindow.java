@@ -54,9 +54,11 @@ public class GameWindow extends JFrame
     private static final Font STAT = new Font("Malgun Gothic", Font.PLAIN, 13);
     private static final Font STATE = new Font("Malgun Gothic", Font.PLAIN, 12);
 
+    private Run run;
     private BattleSession session;
     private PartyMember guardPick;
     private Skill pendingSkill = null;
+    private final JLabel stageLabel = new JLabel();
 
     private final ScenePanel scene = new ScenePanel();
     private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 14));
@@ -81,16 +83,19 @@ public class GameWindow extends JFrame
         getContentPane().setBackground(PANEL);
 
         // 상단 막대
-        JButton restart = new JButton("새 전투");
+        JButton restart = new JButton("새 게임");
         restart.setFocusable(false);
         restart.setForeground(GOLD);
         restart.setBackground(new Color(0x2A211B));
         restart.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
-        restart.addActionListener(e -> newBattle());
+        restart.addActionListener(e -> newGame());
         JPanel top = new JPanel(new BorderLayout());
         top.setBackground(PANEL);
         top.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         top.add(restart, BorderLayout.EAST);
+        stageLabel.setForeground(GOLD);
+        stageLabel.setFont(new Font("Batang", Font.BOLD, 18));
+        top.add(stageLabel, BorderLayout.WEST);
 
         // 하단 HUD: 초상화 | 스킬바 | 로그
         skillBar.setOpaque(false);
@@ -164,23 +169,22 @@ public class GameWindow extends JFrame
         });
     }
 
-    /* ---- 전투 시작 ---- */
+    /* ---- 게임 / 스테이지 시작 ---- */
 
-    private void newBattle()
+    private void newGame()
     {
         String[] names = { "사제", "기사" };
         int pick = JOptionPane.showOptionDialog(this,
                 "팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
                 "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
-        startBattle(pick == 1 ? 1 : 0);
+        startRun(pick == 1 ? 1 : 0);
     }
 
-    /* guardIndex: 0 = 사제, 1 = 기사 */
-    void startBattle(int guardIndex)
+    /* 파티를 새로 만들고 1스테이지부터 시작한다. guardIndex: 0 = 사제, 1 = 기사 */
+    void startRun(int guardIndex)
     {
         enemyTimer.stop();
         logArea.setText("");
-        pendingSkill = null;
 
         Paladin paladin = new Paladin("팔라딘");
         Priest priest = new Priest("사제");
@@ -188,12 +192,18 @@ public class GameWindow extends JFrame
         guardPick = guardIndex == 1 ? knight : priest;
         paladin.guard(guardPick);
 
-        List<PartyMember> allies = new ArrayList<>(List.of(paladin, priest, knight));
-        List<Monster> monsters = new ArrayList<>(List.of(
-                new NormalMob1(), new NormalMob3(), new EliteMob1()));
-
-        session = new BattleSession(allies, monsters, this::appendLog);
+        run = new Run(new ArrayList<>(List.of(paladin, priest, knight)));
         appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");
+        startStage();
+    }
+
+    private void startStage()
+    {
+        enemyTimer.stop();
+        pendingSkill = null;
+        stageLabel.setText("스테이지 " + run.getStage() + " / " + Run.LAST_STAGE);
+        appendLog("=== 스테이지 " + run.getStage() + " ===");
+        session = run.startStage(this::appendLog);
         scene.setSession(session);
         refreshHud();
         proceed();
@@ -238,18 +248,33 @@ public class GameWindow extends JFrame
                 enemyTimer.restart();
                 break;
             case OVER:
-                if (session.isVictory())
-                {
-                    scene.setBanner("승  리", GOLD);
-                }
-                else
-                {
-                    scene.setBanner("전  멸", new Color(0xB5322B));
-                }
+                endStage();
                 break;
             default:
                 break;
         }
+    }
+
+    /* 끝난 전투를 진행에 반영하고 결과를 보여 준다. 이미 반영했으면 아무것도 하지 않는다. */
+    private void endStage()
+    {
+        if (run.getState() != Run.State.BATTLE)
+        {
+            return;
+        }
+        switch (run.finishStage())
+        {
+            case READY:
+                scene.setBanner("승  리", GOLD);
+                break;
+            case CLEARED:
+                scene.setBanner("클 리 어", GOLD);
+                break;
+            default:
+                scene.setBanner("전  멸", new Color(0xB5322B));
+                break;
+        }
+        refreshHud();
     }
 
     private void enemyTick()
@@ -330,10 +355,15 @@ public class GameWindow extends JFrame
         buttons.clear();
         skillBar.removeAll();
         PartyMember m = session.current();
-        if (m == null)
+        if (m == null && session.getPhase() == BattleSession.Phase.OVER && run.getState() == Run.State.READY)
+        {
+            addButton(new SkillButton("다음 층", "스테이지 " + run.getStage(), GOLD, true,
+                    "다음 스테이지로 간다. 쓰러진 아군은 체력 일부를 되찾는다.", this::startStage));
+        }
+        else if (m == null)
         {
             JLabel l = new JLabel(session.getPhase() == BattleSession.Phase.OVER
-                    ? "전투가 끝났습니다. 위쪽의 '새 전투'로 다시 시작하세요." : "적이 행동 중...");
+                    ? "게임이 끝났습니다. 위쪽의 '새 게임'으로 다시 시작하세요." : "적이 행동 중...");
             l.setForeground(PARCH);
             l.setFont(new Font("Batang", Font.BOLD, 18));
             skillBar.add(Box.createVerticalStrut(90));
@@ -597,7 +627,7 @@ public class GameWindow extends JFrame
             installLook();
             GameWindow w = new GameWindow();
             w.setVisible(true);
-            w.newBattle();
+            w.newGame();
         });
     }
 }
