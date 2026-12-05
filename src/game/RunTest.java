@@ -68,7 +68,7 @@ public class RunTest
         boolean sawNoElite = false;
         for (int i = 0; i < 300; i++)
         {
-            int stage = i % Run.LAST_STAGE + 1;
+            int stage = i % (StageFactory.BOSS_STAGE - 1) + 1;     // 일반 스테이지 1~4
             List<Monster> monsters = StageFactory.create(stage, random);
             long elites = monsters.stream().filter(m -> m.getGrade() == Monster.Grade.ELITE).count();
             sizes &= monsters.size() == (stage == 1 ? 2 : 3);
@@ -77,10 +77,13 @@ public class RunTest
             sawElite |= elites == 1;
             sawNoElite |= elites == 0;
         }
-        check("구성: 1스테이지는 2마리, 2~3스테이지는 3마리", sizes);
+        check("구성: 1스테이지는 2마리, 2~4스테이지는 3마리", sizes);
         check("구성: 정예는 최대 1마리", oneElite);
         check("구성: 정예가 나올 때도 안 나올 때도 있다", sawElite && sawNoElite);
         check("구성: 처음 적 이름은 겹치지 않는다", distinct);
+        List<Monster> boss = StageFactory.create(StageFactory.BOSS_STAGE, random);
+        check("구성: 5스테이지는 중간 보스 1마리",
+                boss.size() == 1 && boss.get(0).getGrade() == Monster.Grade.MID_BOSS);
 
         // --- 진행 ---
         Run run = new Run(party(), new Random(2));
@@ -104,8 +107,16 @@ public class RunTest
         check("진행: 새 전투에 같은 파티가 들어간다", second != first && second.getAllies() == run.getParty());
         win(second);
         run.finishStage();
-        win(run.startStage(msg -> { }));
-        check("진행: 3스테이지에서 이기면 클리어", run.finishStage() == Run.State.CLEARED && run.getStage() == 3);
+        while (run.getStage() < Run.LAST_STAGE)
+        {
+            win(run.startStage(msg -> { }));
+            run.finishStage();
+        }
+        BattleSession last = run.startStage(msg -> { });
+        check("진행: 마지막 스테이지에는 보스가 나온다",
+                last.getMonsters().get(0).getGrade() == Monster.Grade.MID_BOSS);
+        win(last);
+        check("진행: 5스테이지에서 이기면 클리어", run.finishStage() == Run.State.CLEARED && run.getStage() == 5);
 
         boolean refused = false;
         try

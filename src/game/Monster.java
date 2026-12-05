@@ -1,7 +1,9 @@
 package game;
 
+import java.util.List;
+
 /* 몬스터의 공통 부모. 체력은 GameCharacter에서 물려받는다.
-   몬스터마다 다른 행동은 performAction을, 화면에 보여 줄 다음 행동 예고는 intent를 오버라이딩해서 정한다. */
+   몬스터마다 다른 행동은 performAction을, 화면에 보여 줄 다음 행동 예고는 intentType을 오버라이딩해서 정한다. */
 public abstract class Monster extends GameCharacter implements Combatant
 {
     public enum Grade
@@ -10,6 +12,23 @@ public abstract class Monster extends GameCharacter implements Combatant
         ELITE,        // 정예
         MID_BOSS,     // 중간 보스
         FINAL_BOSS    // 최종 보스
+    }
+
+    /* 다음 행동의 종류. 전투 화면이 머리 위 그림을 고를 때 쓴다. */
+    public enum Intent
+    {
+        ATTACK,           // 전열 공격
+        ATTACK_WEAKEST,   // 체력이 가장 낮은 파티원 공격
+        HEAVY_ATTACK,     // 전열 강타
+        CHARGE,           // 힘 모으기 (다음에 강타)
+        SUMMON,           // 소환
+        HEAL,             // 몬스터 회복
+        UNKNOWN;
+
+        public boolean isAttack()
+        {
+            return this == ATTACK || this == ATTACK_WEAKEST || this == HEAVY_ATTACK;
+        }
     }
 
     private final Grade grade;
@@ -36,10 +55,64 @@ public abstract class Monster extends GameCharacter implements Combatant
     /* 기절하지 않았을 때 이번 턴에 할 행동 */
     protected abstract void performAction(Battle battle);
 
-    /* 다음 행동 예고. 전투 화면에 보여 준다. 짧게 쓴다. */
+    /* 다음 행동의 종류. 예고 문장, 예상 피해, 노리는 대상은 이 값에서 정해진다. */
+    public Intent intentType()
+    {
+        return Intent.UNKNOWN;
+    }
+
+    /* 다음 행동 예고 문장. 전투 기록에 남는다. */
     public String intent()
     {
-        return "?";
+        switch (intentType())
+        {
+            case ATTACK:
+                return "공격 " + intentDamage();
+            case ATTACK_WEAKEST:
+                return "약한 아군 공격 " + intentDamage();
+            case HEAVY_ATTACK:
+                return "강타 " + intentDamage();
+            case CHARGE:
+                return "힘 모으기";
+            case SUMMON:
+                return "소환";
+            case HEAL:
+                return "아군 회복";
+            default:
+                return "?";
+        }
+    }
+
+    /* 다음 행동이 공격이면 예상 피해(방어도 계산 전), 아니면 0 */
+    public int intentDamage()
+    {
+        Intent type = intentType();
+        if (!type.isAttack())
+        {
+            return 0;
+        }
+        return damageOf(type == Intent.HEAVY_ATTACK ? (int) (attack * heavyMultiplier()) : attack);
+    }
+
+    /* 강타의 공격력 배율 */
+    protected double heavyMultiplier()
+    {
+        return 2.0;
+    }
+
+    /* 다음 공격이 지금 노리는 파티원. 공격이 아니거나 대상이 없으면 null */
+    public PartyMember intentTarget(List<PartyMember> allies)
+    {
+        switch (intentType())
+        {
+            case ATTACK:
+            case HEAVY_ATTACK:
+                return front(allies);
+            case ATTACK_WEAKEST:
+                return weakest(allies);
+            default:
+                return null;
+        }
     }
 
     /* 전투 시작 시 발동하는 패시브 (보스 기믹 등) */
@@ -87,7 +160,18 @@ public abstract class Monster extends GameCharacter implements Combatant
     /* 가장 앞에 있는 살아 있는 파티원. 없으면 null */
     protected PartyMember frontAlly(Battle battle)
     {
-        for (PartyMember m : battle.getAllies())
+        return front(battle.getAllies());
+    }
+
+    /* 체력이 가장 낮은 살아 있는 파티원. 없으면 null */
+    protected PartyMember weakestAlly(Battle battle)
+    {
+        return weakest(battle.getAllies());
+    }
+
+    private static PartyMember front(List<PartyMember> allies)
+    {
+        for (PartyMember m : allies)
         {
             if (!m.isDead())
             {
@@ -97,11 +181,10 @@ public abstract class Monster extends GameCharacter implements Combatant
         return null;
     }
 
-    /* 체력이 가장 낮은 살아 있는 파티원. 없으면 null */
-    protected PartyMember weakestAlly(Battle battle)
+    private static PartyMember weakest(List<PartyMember> allies)
     {
         PartyMember weakest = null;
-        for (PartyMember m : battle.getAllies())
+        for (PartyMember m : allies)
         {
             if (!m.isDead() && (weakest == null || m.getHealthPoint() < weakest.getHealthPoint()))
             {

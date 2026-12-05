@@ -17,7 +17,7 @@ public class Run
         GAME_OVER     // 전멸
     }
 
-    public static final int LAST_STAGE = 3;
+    public static final int LAST_STAGE = 5;
     static final double REVIVE_RATE = 0.3;     // 쓰러진 파티원이 다음 스테이지에서 되찾는 체력 비율
 
     private final List<PartyMember> party;
