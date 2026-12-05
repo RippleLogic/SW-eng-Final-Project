@@ -146,16 +146,30 @@ public class BattleSession
         finishAction();
     }
 
-    /* allyTarget은 아군을 고르는 스킬에서만 쓴다. 사용하지 못하면 false */
-    public boolean useSkill(Skill skill, PartyMember allyTarget)
+    /* target은 적이나 아군 한 명을 고르는 스킬(Skill.Target.ENEMY, ALLY)에서만 쓰고, 그 밖에는 null이다.
+       고를 수 없는 대상(죽은 대상, 다른 편)이면 IllegalArgumentException. 사용하지 못하면 false. */
+    public boolean useSkill(Skill skill, Combatant target)
     {
         PartyMember m = requireActor();
+        if (skill.needsTarget())
+        {
+            List<? extends Combatant> side = skill.targetsAlly() ? battle.getAllies() : battle.getEnemies();
+            if (target == null || target.isDead() || !side.contains(target))
+            {
+                throw new IllegalArgumentException("고를 수 없는 대상이다: " + skill.getName());
+            }
+        }
+        else
+        {
+            target = null;
+        }
         if (!skill.canUse(m))
         {
             return false;
         }
-        tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), allyTarget != null ? allyTarget.getName() : null,
-                skill.getName(), 0, 0, 0), () -> skill.use(m, battle, allyTarget));
+        Combatant chosen = target;
+        tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), chosen != null ? chosen.getName() : null,
+                skill.getName(), 0, 0, 0), () -> skill.use(m, battle, chosen));
         finishAction();
         return true;
     }

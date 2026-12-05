@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/* 스테이지 구성과 진행 확인. 실행: java game.RunTest */
+/* 지도, 스테이지 구성, 진행 확인. 실행: java game.RunTest */
 public class RunTest
 {
     private static int failed = 0;
@@ -59,70 +59,227 @@ public class RunTest
 
     public static void main(String[] args)
     {
-        // --- 적 구성 ---
-        Random random = new Random(1);
-        boolean sizes = true;
-        boolean oneElite = true;
-        boolean distinct = true;
-        boolean sawElite = false;
-        boolean sawNoElite = false;
-        for (int i = 0; i < 300; i++)
+        // --- 지도 규칙 (여러 씨앗으로 반복) ---
+        boolean shape = true, rows = true, branches = true, incoming = true, choice = true, elites = true, noCross = true;
+        boolean sawEliteNode = false, sawWide = false;
+        boolean[][] countsSeen = new boolean[3][4];
+        for (int seed = 0; seed < 500; seed++)
         {
-            int stage = i % Run.LAST_STAGE + 1;
-            List<Monster> monsters = StageFactory.create(stage, random);
-            long elites = monsters.stream().filter(m -> m.getGrade() == Monster.Grade.ELITE).count();
-            sizes &= monsters.size() == (stage == 1 ? 2 : 3);
-            oneElite &= elites <= 1;
-            distinct &= monsters.stream().map(Monster::getName).distinct().count() == monsters.size();
-            sawElite |= elites == 1;
-            sawNoElite |= elites == 0;
+            StageMap map = StageMap.generate(new Random(seed));
+            List<List<StageMap.Node>> levels = map.getLevels();
+            shape &= levels.size() == StageMap.LAST_LEVEL + 1;      // 15개 층 + 정비 줄
+            int segmentElites = 0;
+            for (int l = 0; l < levels.size(); l++)
+            {
+                List<StageMap.Node> row = levels.get(l);
+                // 줄 번호: 0~13 = 1~14층, 14 = 정비(14.5), 15 = 15층 보스. 보스는 4, 9, 15번 줄.
+                boolean boss = l == 4 || l == 9 || l == 15;
+                boolean rest = l == 14;
+                if (boss || rest)
+                {
+                    StageMap.Kind kind = boss ? StageMap.Kind.BOSS : StageMap.Kind.REST;
+                    rows &= row.size() == 1 && row.get(0).getKind() == kind && row.get(0).getColumn() == StageMap.COLUMNS / 2;
+                    rows &= !rest || row.get(0).getLabel().equals("14.5");
+                }
+                else
+                {
+                    rows &= row.size() >= 1 && row.size() <= StageMap.COLUMNS
+                            && row.stream().allMatch(n -> n.getKind() != StageMap.Kind.BOSS && n.getKind() != StageMap.Kind.REST);
+                    rows &= (l != 0 || row.size() >= 2) && ((l != 5 && l != 10) || (row.size() >= 2 && row.size() <= 3));
+                }
+                sawWide |= row.size() >= 5;
+                long rowElites = row.stream().filter(n -> n.getKind() == StageMap.Kind.ELITE).count();
+                elites &= rowElites <= 1;
+                segmentElites += rowElites;
+                sawEliteNode |= rowElites > 0;
+                if (boss)
+                {
+                    int seg = l == 4 ? 0 : l == 9 ? 1 : 2;
+                    elites &= segmentElites >= 1 && segmentElites <= StageMap.MAX_ELITES[seg];
+                    countsSeen[seg][segmentElites] = true;
+                    segmentElites = 0;
+                }
+                for (StageMap.Node n : row)
+                {
+                    int count = n.getNext().size();
+                    if (l == levels.size() - 1)
+                    {
+                        branches &= count == 0;
+                        continue;
+                    }
+                    List<StageMap.Node> above = levels.get(l + 1);
+                    branches &= count >= 1 && count <= StageMap.MAX_BRANCHES && above.containsAll(n.getNext());
+                    choice &= count < 2 || n.getNext().stream().anyMatch(x -> x.getKind() != StageMap.Kind.ELITE);
+                    choice &= count != 1 || n.getNext().get(0).getKind() != StageMap.Kind.ELITE;
+                }
+                if (l > 0)
+                {
+                    List<StageMap.Node> below = levels.get(l - 1);
+                    for (StageMap.Node n : row)
+                    {
+                        incoming &= below.stream().anyMatch(x -> x.getNext().contains(n));
+                    }
+                    // 두 선이 엇갈리지 않는다: 왼쪽에서 출발한 선이 오른쪽에서 출발한 선보다 오른쪽에 닿으면 안 된다
+                    for (StageMap.Node p : below)
+                    {
+                        for (StageMap.Node q : below)
+                        {
+                            for (StageMap.Node pc : p.getNext())
+                            {
+                                for (StageMap.Node qc : q.getNext())
+                                {
+                                    noCross &= !(p.getColumn() < q.getColumn() && pc.getColumn() > qc.getColumn());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            choice &= map.getFirstChoices().stream().anyMatch(x -> x.getKind() != StageMap.Kind.ELITE);
         }
-        check("구성: 1스테이지는 2마리, 2~3스테이지는 3마리", sizes);
-        check("구성: 정예는 최대 1마리", oneElite);
-        check("구성: 정예가 나올 때도 안 나올 때도 있다", sawElite && sawNoElite);
-        check("구성: 처음 적 이름은 겹치지 않는다", distinct);
+        check("지도: 15층 + 정비 한 줄이고 마지막 줄에는 가지가 없다", shape);
+        check("지도: 5, 10, 15층은 가운데 보스 하나, 14.5는 정비 하나, 1층은 2곳 이상, 보스 다음 층은 2~3곳", rows);
+        check("지도: 지도가 넓다 (한 층에 5곳 이상인 층이 나온다)", sawWide);
+        check("지도: 모든 스테이지는 위층으로 가지가 1~3개", branches);
+        check("지도: 위층의 모든 스테이지에 아래에서 이어지는 가지가 있다", incoming);
+        check("지도: 길이 서로 교차하지 않는다", noCross);
+        check("지도: 정예는 구간마다 1개(1~4층), 1~2개(6~9층), 1~3개(11~14층), 한 층에 하나까지", elites && sawEliteNode);
+        check("지도: 구간별 정예 개수가 실제로 그 범위에서 골고루 나온다", countsSeen[0][1] && !countsSeen[0][2]
+                && countsSeen[1][1] && countsSeen[1][2] && countsSeen[2][1] && countsSeen[2][2] && countsSeen[2][3]);
+        check("지도: 어느 갈림길에서도 일반 스테이지를 고를 수 있다", choice);
 
-        // --- 진행 ---
+        // --- 적 구성 ---
+        StageMap sample = StageMap.generate(new Random(7));
+        StageMap.Node normalNode = null;
+        StageMap.Node eliteNode = null;
+        StageMap.Node bossNode = sample.getLevels().get(4).get(0);
+        for (List<StageMap.Node> row : sample.getLevels())
+        {
+            for (StageMap.Node n : row)
+            {
+                if (n.getKind() == StageMap.Kind.NORMAL && n.getLevel() > 1 && normalNode == null)
+                {
+                    normalNode = n;
+                }
+                if (n.getKind() == StageMap.Kind.ELITE && n.getLevel() > 1 && eliteNode == null)
+                {
+                    eliteNode = n;
+                }
+            }
+        }
+        Random random = new Random(1);
+        boolean normalOk = true, eliteOk = true, bossOk = true;
+        for (int i = 0; i < 100; i++)
+        {
+            List<Monster> a = StageFactory.create(normalNode, random);
+            List<Monster> b = StageFactory.create(eliteNode, random);
+            List<Monster> c = StageFactory.create(bossNode, random);
+            normalOk &= a.size() == 3 && a.stream().allMatch(m -> m.getGrade() != Monster.Grade.ELITE)
+                    && a.stream().map(Monster::getName).distinct().count() == 3;
+            eliteOk &= b.size() == 3 && b.get(2).getGrade() == Monster.Grade.ELITE && b.get(0).getGrade() != Monster.Grade.ELITE
+                    && b.stream().map(Monster::getName).distinct().count() == 3;
+            bossOk &= c.size() == 3 && c.stream().allMatch(m -> m.getGrade() == Monster.Grade.ELITE)
+                    && c.stream().map(Monster::getName).distinct().count() == 3;
+        }
+        check("구성: 일반 스테이지는 일반 몬스터만, 이름이 겹치지 않는다", normalOk);
+        check("구성: 정예 스테이지는 정예 1마리가 맨 뒤에 선다", eliteOk);
+        check("구성: 보스 스테이지는 임시로 이름이 다른 정예 3마리", bossOk);
+        check("구성: 1층은 적 2마리", StageFactory.create(sample.getFirstChoices().get(0), random).size() == 2);
+        boolean firstElite = false;
+        for (int seed = 0; seed < 500 && !firstElite; seed++)
+        {
+            for (StageMap.Node n : StageMap.generate(new Random(seed)).getFirstChoices())
+            {
+                if (n.getKind() == StageMap.Kind.ELITE)
+                {
+                    List<Monster> m = StageFactory.create(n, random);
+                    firstElite = m.size() == 2 && m.get(1).getGrade() == Monster.Grade.ELITE;
+                }
+            }
+        }
+        check("구성: 1층 정예는 적 2마리, 정예가 맨 뒤", firstElite);
+
+        // --- 진행: 지도 선택 -> 전투 -> 지도 ---
         Run run = new Run(party(), new Random(2));
-        check("진행: 1스테이지에서 시작", run.getStage() == 1 && run.getState() == Run.State.READY);
+        check("진행: 1층 선택지에서 시작", run.getStageLabel().equals("1") && run.getState() == Run.State.MAP
+                && run.choices().equals(run.getMap().getFirstChoices()) && run.getCurrent() == null);
 
-        BattleSession first = run.startStage(msg -> { });
+        boolean refused = false;
+        try
+        {
+            run.startStage(run.getMap().getLevels().get(1).get(0), msg -> { });
+        }
+        catch (IllegalStateException e)
+        {
+            refused = true;
+        }
+        check("진행: 선택지에 없는 스테이지는 시작할 수 없다", refused);
+        StageMap.Node restNode = run.getMap().getLevels().get(14).get(0);
+        boolean restRefused = false;
+        try
+        {
+            new Run(party(), new Random(5)).enterRest(restNode);
+        }
+        catch (IllegalStateException e)
+        {
+            restRefused = true;
+        }
+        check("진행: 선택지에 없는 정비 스테이지로는 들어갈 수 없다", restRefused);
+
+        StageMap.Node pick = run.choices().get(0);
+        BattleSession firstBattle = run.startStage(pick, msg -> { });
+        check("진행: 전투 중에는 선택지가 없다", run.getState() == Run.State.BATTLE && run.choices().isEmpty()
+                && run.getStageLabel().equals("1") && run.getCurrent() == pick);
         PartyMember priest = run.getParty().get(1);
         PartyMember knight = run.getParty().get(2);
         priest.setMana(100);
         knight.takeDamage(100000);
         int priestHealth = priest.getHealthPoint();
         int priestArmor = priest.getArmor();
-        win(first);
-        check("진행: 승리하면 2스테이지 준비", run.finishStage() == Run.State.READY && run.getStage() == 2);
+        win(firstBattle);
+        check("진행: 승리하면 지도로 돌아와 위층 선택지가 나온다", run.finishStage() == Run.State.MAP
+                && run.getStageLabel().equals("2") && run.choices().equals(pick.getNext()));
         check("이어짐: 체력, 방어도, 마나 유지", priest.getHealthPoint() == priestHealth
                 && priest.getArmor() == priestArmor && priest.getMana() == 100);
         check("부활: 쓰러진 아군은 최대 체력의 30%로 되살아난다",
                 knight.getHealthPoint() == (int) (knight.getMaxHealth() * Run.REVIVE_RATE));
 
-        BattleSession second = run.startStage(msg -> { });
-        check("진행: 새 전투에 같은 파티가 들어간다", second != first && second.getAllies() == run.getParty());
-        win(second);
-        run.finishStage();
-        win(run.startStage(msg -> { }));
-        check("진행: 3스테이지에서 이기면 클리어", run.finishStage() == Run.State.CLEARED && run.getStage() == 3);
-
-        boolean refused = false;
-        try
+        // 항상 마지막 선택지를 골라 끝까지 간다 (정예가 있으면 정예 쪽으로 가게 된다)
+        int battles = 1;
+        int rests = 0;
+        boolean sawBoss = false;
+        boolean levelsUp = true;
+        boolean restOk = true;
+        while (run.getState() == Run.State.MAP)
         {
-            run.startStage(msg -> { });
+            List<StageMap.Node> options = run.choices();
+            StageMap.Node node = options.get(options.size() - 1);
+            if (node.getKind() == StageMap.Kind.REST)
+            {
+                restOk &= battles == 14 && run.getStageLabel().equals("14.5");
+                run.enterRest(node);
+                restOk &= run.getState() == Run.State.REST && run.choices().isEmpty();
+                run.finishRest();
+                restOk &= run.getState() == Run.State.MAP && run.choices().equals(node.getNext());
+                rests++;
+                continue;
+            }
+            levelsUp &= node.getLevel() == battles + 1;
+            sawBoss |= node.getKind() == StageMap.Kind.BOSS;
+            win(run.startStage(node, msg -> { }));
+            run.finishStage();
+            battles++;
         }
-        catch (IllegalStateException e)
-        {
-            refused = true;
-        }
-        check("진행: 클리어 뒤에는 스테이지를 시작할 수 없다", refused);
+        check("진행: 14층 뒤에 정비를 반드시 거치고, 비전투라 전투 횟수에 들어가지 않는다", rests == 1 && restOk);
+        check("진행: 15번 싸워 15층 보스까지 이기면 클리어", run.getState() == Run.State.CLEARED
+                && battles == StageMap.LAST_LEVEL && levelsUp && sawBoss);
+        check("진행: 클리어 뒤에는 선택지가 없다", run.choices().isEmpty());
 
         Run losing = new Run(party(), new Random(3));
-        BattleSession s = losing.startStage(msg -> { });
+        BattleSession s = losing.startStage(losing.choices().get(0), msg -> { });
         lose(s);
         check("패배: 전멸하면 게임 오버", s.getPhase() == BattleSession.Phase.OVER
-                && losing.finishStage() == Run.State.GAME_OVER);
+                && losing.finishStage() == Run.State.GAME_OVER && losing.choices().isEmpty());
 
         System.out.println(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         if (failed > 0)

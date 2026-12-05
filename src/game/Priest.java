@@ -9,14 +9,8 @@ public class Priest extends PartyMember
     {
         super(name, 50, 10, 300, 20, 100, 5);
 
-        addSkill(new Skill("치유", 30, 1)
+        addSkill(new Skill("치유", 30, 1, Skill.Target.ALLY)
         {
-            @Override
-            public boolean targetsAlly()
-            {
-                return true;
-            }
-
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
@@ -26,7 +20,7 @@ public class Priest extends PartyMember
             }
         });
 
-        addSkill(new Skill("마나의 기도", 60, 3)
+        addSkill(new Skill("마나의 기도", 60, 3, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
@@ -42,7 +36,7 @@ public class Priest extends PartyMember
             }
         });
 
-        addSkill(new Skill("축복의 함성", 80, 4)
+        addSkill(new Skill("축복의 함성", 80, 4, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)

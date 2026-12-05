@@ -95,7 +95,8 @@ public class JobTest
         reset();
         battle.start();
         Skill stun = paladin.getSkills().get(0);
-        check("방패 강타: 선두 적 기절", stun.use(paladin, battle, null) && e1.getEffects().has(StatusEffect.Type.STUN));
+        check("방패 강타: 선두 적 기절", stun.use(paladin, battle, e1) && e1.getEffects().has(StatusEffect.Type.STUN));
+        check("방패 강타: 고른 적만 기절 (맨 앞이 아니어도 된다)", !e2.getEffects().has(StatusEffect.Type.STUN));
         check("방패 강타: 마나 20 소모", paladin.getMana() == 80);
         check("방패 강타: 사용 직후 재사용 불가", !stun.canUse(paladin));
         paladin.endTurn();
@@ -153,21 +154,26 @@ public class JobTest
         // --- 경장갑 기사 ---
         reset();
         battle.start();
-        knight.getSkills().get(0).use(knight, battle, null);
-        check("실명 일격: 선두 적 다음 공격 1회 무효",
+        knight.getSkills().get(0).use(knight, battle, e1);
+        check("실명 일격: 고른 적 다음 공격 1회 무효",
                 e1.getEffects().consume(StatusEffect.Type.ATTACK_NULLIFY)
                 && !e1.getEffects().consume(StatusEffect.Type.ATTACK_NULLIFY));
 
         reset();
         battle.start();
-        knight.getSkills().get(1).use(knight, battle, null); // 피해 70: 적1 방어도 10 -> 체력 60 감소, 방어도를 넘었으므로 적2도 70
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 70: 적1 방어도 10 -> 체력 60 감소, 방어도를 넘었으므로 적2도 70
         check("관통 찌르기: 방어도를 넘으면 다음 적도 똑같은 피해(70)", e1.hp == 40 && e2.hp == 30);
 
         reset();
         battle.start();
         e1.armor = 100;
-        knight.getSkills().get(1).use(knight, battle, null); // 피해 70이 방어도 100에 모두 흡수됨
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 70이 방어도 100에 모두 흡수됨
         check("관통 찌르기: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 30 && e2.hp == 100);
+
+        reset();
+        battle.start();
+        knight.getSkills().get(1).use(knight, battle, e2); // 뒤의 적을 고르면 그 적만 맞는다 (그 뒤에는 적이 없다)
+        check("관통 찌르기: 고른 적이 맞고 앞의 적은 피해 없음", e1.hp == 100 && e2.hp < 100);
 
         reset();
         battle.start();
@@ -191,7 +197,7 @@ public class JobTest
         reset();
         battle.start();
         Skill used = paladin.getSkills().get(0);
-        used.use(paladin, battle, null);
+        used.use(paladin, battle, e1);
         paladin.grantTempArmor(30, 1);
         paladin.endBattle();
         check("전투 종료: 스킬 쿨타임 초기화", used.canUse(paladin));

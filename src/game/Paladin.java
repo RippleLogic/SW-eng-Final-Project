@@ -9,27 +9,17 @@ public class Paladin extends PartyMember
     {
         super(name, 10, 90, 100, 50, 10, 0);
 
-        addSkill(new Skill("방패 강타", 20, 2)
+        addSkill(new Skill("방패 강타", 20, 2, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
-                Combatant front = battle.frontEnemy();
-                if (front != null)
-                {
-                    front.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-                }
+                target.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
             }
         });
 
-        addSkill(new Skill("지혜의 가호", 30, 3)
+        addSkill(new Skill("지혜의 가호", 30, 3, Skill.Target.ALLY)
         {
-            @Override
-            public boolean targetsAlly()
-            {
-                return true;
-            }
-
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
@@ -38,7 +28,7 @@ public class Paladin extends PartyMember
             }
         });
 
-        addSkill(new Skill("탈진의 일갈", 40, 4)
+        addSkill(new Skill("탈진의 일갈", 40, 4, Skill.Target.ALL_ENEMIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)

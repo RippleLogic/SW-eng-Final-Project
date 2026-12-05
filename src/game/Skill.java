@@ -3,14 +3,26 @@ package game;
 /* 액티브 스킬. 동작은 apply를 오버라이딩해서 정한다. */
 public abstract class Skill
 {
+    /* 스킬이 누구를 향하는지. 화면은 이것으로 대상 선택 방식을 정한다. */
+    public enum Target
+    {
+        FRONT_ENEMY,    // 맨 앞의 적 한 명. 기본 공격이 쓴다. 스킬은 쓰지 않는다.
+        ENEMY,          // 적 한 명을 직접 고른다
+        ALL_ENEMIES,    // 적 전체
+        ALLY,           // 아군 한 명을 직접 고른다 (자신 포함)
+        ALL_ALLIES      // 아군 전체
+    }
+
     private final String name;
     private final int manaCost;
     private final int cooldown;
+    private final Target target;
     private int cooldownLeft = 0;
 
-    protected Skill(String name, int manaCost, int cooldown)
+    protected Skill(String name, int manaCost, int cooldown, Target target)
     {
         this.name = name;
+        this.target = target;
         this.manaCost = manaCost;
         this.cooldown = cooldown;
     }
@@ -30,10 +42,21 @@ public abstract class Skill
         return cooldownLeft;
     }
 
-    /* 아군 한 명을 골라야 하는 스킬이면 true (UI가 대상 선택창을 띄운다) */
+    public Target getTarget()
+    {
+        return target;
+    }
+
+    /* 아군 한 명을 골라야 하는 스킬이면 true */
     public boolean targetsAlly()
     {
-        return false;
+        return target == Target.ALLY;
+    }
+
+    /* 적이든 아군이든 한 명을 직접 골라야 하는 스킬이면 true */
+    public boolean needsTarget()
+    {
+        return target == Target.ENEMY || target == Target.ALLY;
     }
 
     public boolean canUse(PartyMember user)
@@ -55,7 +78,7 @@ public abstract class Skill
         return true;
     }
 
-    /* target은 대상을 고르는 스킬에서만 쓴다 (아군 대상 스킬은 PartyMember) */
+    /* target은 대상을 고르는 스킬(ENEMY, ALLY)에서만 쓴다. 그 밖의 스킬에서는 null이다. */
     protected abstract void apply(PartyMember user, Battle battle, Combatant target);
 
     /* 전투가 끝나면 쿨타임을 처음 상태로 돌린다 */

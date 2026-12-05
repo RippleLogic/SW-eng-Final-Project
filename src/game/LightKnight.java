@@ -7,47 +7,32 @@ public class LightKnight extends PartyMember
     {
         super(name, 50, 20, 150, 20, 70, 50);
 
-        addSkill(new Skill("실명 일격", 30, 3)
+        addSkill(new Skill("실명 일격", 30, 3, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
-                Combatant front = battle.frontEnemy();
-                if (front != null)
-                {
-                    front.getEffects().add(new StatusEffect(StatusEffect.Type.ATTACK_NULLIFY, 0, 2));
-                }
+                target.getEffects().add(new StatusEffect(StatusEffect.Type.ATTACK_NULLIFY, 0, 2));
             }
         });
 
-        addSkill(new Skill("관통 찌르기", 40, 2)
+        addSkill(new Skill("관통 찌르기", 40, 2, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
-                Combatant front = battle.frontEnemy();
-                if (front == null)
-                {
-                    return;
-                }
                 int damage = user.damageOf(user.getStrength() + user.getAgility());
-                int overflow = front.takeDamage(damage);
-                Combatant next = battle.enemyAfter(front);
+                int overflow = target.takeDamage(damage);
+                Combatant next = battle.enemyAfter(target);
                 if (overflow > 0 && next != null)
                 {
-                    next.takeDamage(damage); // 방어도를 넘으면 뒤의 적도 똑같은 피해를 입는다
+                    next.takeDamage(damage); // 고른 적의 방어도를 넘으면 그 뒤의 적도 똑같은 피해를 입는다
                 }
             }
         });
 
-        addSkill(new Skill("전술 지휘", 50, 3)
+        addSkill(new Skill("전술 지휘", 50, 3, Skill.Target.ALLY)
         {
-            @Override
-            public boolean targetsAlly()
-            {
-                return true;
-            }
-
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {

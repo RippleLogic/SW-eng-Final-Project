@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -57,7 +58,7 @@ public class GameWindow extends JFrame
     private Run run;
     private BattleSession session;
     private PartyMember guardPick;
-    private Skill pendingSkill = null;
+    private Consumer<Combatant> pendingAction = null;     // 대상을 고르는 중이면, 고른 대상에게 할 일
     private final JLabel stageLabel = new JLabel();
 
     private final ScenePanel scene = new ScenePanel();
@@ -89,10 +90,27 @@ public class GameWindow extends JFrame
         restart.setBackground(new Color(0x2A211B));
         restart.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
         restart.addActionListener(e -> newGame());
+        JButton mapButton = new JButton("지도");
+        mapButton.setFocusable(false);
+        mapButton.setForeground(GOLD);
+        mapButton.setBackground(new Color(0x2A211B));
+        mapButton.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
+        mapButton.addActionListener(e ->
+        {
+            if (run != null)
+            {
+                cancelTargeting();
+                MapDialog.show(this, run, false);
+            }
+        });
+        JPanel buttonsTop = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttonsTop.setOpaque(false);
+        buttonsTop.add(mapButton);
+        buttonsTop.add(restart);
         JPanel top = new JPanel(new BorderLayout());
         top.setBackground(PANEL);
         top.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
-        top.add(restart, BorderLayout.EAST);
+        top.add(buttonsTop, BorderLayout.EAST);
         stageLabel.setForeground(GOLD);
         stageLabel.setFont(new Font("Batang", Font.BOLD, 18));
         top.add(stageLabel, BorderLayout.WEST);
@@ -126,14 +144,15 @@ public class GameWindow extends JFrame
         setMinimumSize(new Dimension(1100, 740));
         setLocationRelativeTo(null);
 
-        scene.setListener(ally ->
+        scene.setListener(unit ->
         {
-            Skill skill = pendingSkill;
-            if (skill != null)
+            Consumer<Combatant> action = pendingAction;
+            if (action != null)
             {
-                perform(() -> session.useSkill(skill, ally));
+                action.accept(unit);
             }
         });
+        scene.setCancelListener(this::cancelTargeting);
         installKeys();
         animTimer.start();
     }
@@ -194,16 +213,43 @@ public class GameWindow extends JFrame
 
         run = new Run(new ArrayList<>(List.of(paladin, priest, knight)));
         appendLog("팔라딘이 " + guardPick.getName() + "을(를) 지킨다.");
-        startStage();
+        chooseNext();
     }
 
-    private void startStage()
+    /* 지도 전체를 보여 주고, 플레이어가 고른 스테이지로 들어간다. */
+    private void chooseNext()
+    {
+        StageMap.Node node = null;
+        while (node == null)
+        {
+            node = MapDialog.show(this, run, true);
+            if (node == null && JOptionPane.showConfirmDialog(this, "스테이지를 고르지 않았습니다. 게임을 종료할까요?",
+                    "지도", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+            {
+                System.exit(0);
+            }
+        }
+        if (node.getKind() == StageMap.Kind.REST)
+        {
+            // 정비 내용은 아직 없다. 자리만 잡아 두고 바로 다음 선택으로 넘어간다.
+            run.enterRest(node);
+            appendLog("=== 스테이지 " + node.getLabel() + " : 정비 ===");
+            JOptionPane.showMessageDialog(this, "최종 보스 전 마지막 정비입니다.\n(정비 내용은 아직 구현 전입니다)", "정비", JOptionPane.INFORMATION_MESSAGE);
+            run.finishRest();
+            chooseNext();
+            return;
+        }
+        startStage(node);
+    }
+
+    private void startStage(StageMap.Node node)
     {
         enemyTimer.stop();
-        pendingSkill = null;
-        stageLabel.setText("스테이지 " + run.getStage() + " / " + Run.LAST_STAGE);
-        appendLog("=== 스테이지 " + run.getStage() + " ===");
-        session = run.startStage(this::appendLog);
+        pendingAction = null;
+        stageLabel.setText("스테이지 " + node.getLevel() + " / " + StageMap.LAST_LEVEL
+                + (node.getKind() == StageMap.Kind.BOSS ? "  [보스]" : node.getKind() == StageMap.Kind.ELITE ? "  [정예]" : ""));
+        appendLog("=== 스테이지 " + node.getLevel() + " ===");
+        session = run.startStage(node, this::appendLog);
         scene.setSession(session);
         refreshHud();
         proceed();
@@ -221,23 +267,27 @@ public class GameWindow extends JFrame
         proceed();
     }
 
+    /* 행동을 고르면 화살표가 포인터를 따라다니고, 대상을 클릭하면 action이 실행된다 */
+    private void aim(Skill.Target kind, String actionName, Consumer<Combatant> action)
+    {
+        String who = kind == Skill.Target.FRONT_ENEMY ? "맨 앞의 적을 클릭하세요"
+                : kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
+                : kind == Skill.Target.ALL_ENEMIES ? "적을 클릭하세요 (적 전체에게 적용)"
+                : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
+        pendingAction = action;
+        scene.setTargeting(kind, "[" + actionName + "]  " + who + "   (Esc / 우클릭: 취소)");
+    }
+
     private void onSkill(Skill skill)
     {
-        if (skill.targetsAlly())
-        {
-            pendingSkill = skill;
-            scene.setTargeting(true, "[" + skill.getName() + "]  대상 아군을 선택하세요  (Esc: 취소)");
-        }
-        else
-        {
-            perform(() -> session.useSkill(skill, null));
-        }
+        aim(skill.getTarget(), skill.getName(),
+                target -> perform(() -> session.useSkill(skill, skill.needsTarget() ? target : null)));
     }
 
     private void cancelTargeting()
     {
-        pendingSkill = null;
-        scene.setTargeting(false, null);
+        pendingAction = null;
+        scene.setTargeting(null, null);
     }
 
     private void proceed()
@@ -264,7 +314,7 @@ public class GameWindow extends JFrame
         }
         switch (run.finishStage())
         {
-            case READY:
+            case MAP:
                 scene.setBanner("승  리", GOLD);
                 break;
             case CLEARED:
@@ -355,10 +405,10 @@ public class GameWindow extends JFrame
         buttons.clear();
         skillBar.removeAll();
         PartyMember m = session.current();
-        if (m == null && session.getPhase() == BattleSession.Phase.OVER && run.getState() == Run.State.READY)
+        if (m == null && session.getPhase() == BattleSession.Phase.OVER && run.getState() == Run.State.MAP)
         {
-            addButton(new SkillButton("다음 층", "스테이지 " + run.getStage(), GOLD, true,
-                    "다음 스테이지로 간다. 쓰러진 아군은 체력 일부를 되찾는다.", this::startStage));
+            addButton(new SkillButton("다음 층", "스테이지 " + run.getStageLabel(), GOLD, true,
+                    "지도에서 다음 스테이지를 고른다. 쓰러진 아군은 체력 일부를 되찾는다.", this::chooseNext));
         }
         else if (m == null)
         {
@@ -374,7 +424,7 @@ public class GameWindow extends JFrame
             Combatant front = session.frontEnemy();
             addButton(new SkillButton("공격", "-> " + (front != null ? front.getName() : "-"),
                     new Color(0xB5322B), true, "선두 적을 공격한다 (힘만큼 피해)",
-                    () -> perform(session::basicAttack)));
+                    () -> aim(Skill.Target.FRONT_ENEMY, "공격", target -> perform(session::basicAttack))));
             for (Skill s : m.getSkills())
             {
                 String sub = "MP " + s.getManaCost() + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");

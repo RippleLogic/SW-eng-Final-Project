@@ -235,7 +235,7 @@ public class BattleSessionTest
 
         // --- 직업 스킬이 전투 진행 안에서 이벤트로 남는다 ---
         BattleSession s11 = session(mobs(new NormalMob1(), new NormalMob2()), true);
-        s11.useSkill(s11.current().getSkills().get(0), null); // 팔라딘 방패 강타
+        s11.useSkill(s11.current().getSkills().get(0), s11.frontEnemy()); // 팔라딘 방패 강타
         boolean skillEvent = false;
         boolean stunEffect = false;
         boolean manaDrop = false;
@@ -349,6 +349,34 @@ public class BattleSessionTest
             }
         }
         check("전투 종료: 상태 효과 제거 이벤트가 전투 끝 이벤트보다 앞에 나온다", cleared >= 0 && cleared < end14);
+
+        // --- 스킬의 대상은 플레이어가 고른 대로 적용된다 ---
+        BattleSession s15 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        Combatant back15 = s15.getMonsters().get(1);
+        s15.useSkill(s15.current().getSkills().get(0), back15);      // 팔라딘 방패 강타를 뒤의 적에게
+        check("스킬 대상: 고른 뒤의 적만 기절하고 맨 앞의 적은 그대로",
+                back15.getEffects().has(StatusEffect.Type.STUN) && !s15.frontEnemy().getEffects().has(StatusEffect.Type.STUN));
+        BattleSession s16 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        boolean wrongSide = false;
+        try
+        {
+            s16.useSkill(s16.current().getSkills().get(0), s16.getAllies().get(1));   // 적 대상 스킬에 아군을 고름
+        }
+        catch (IllegalArgumentException ex)
+        {
+            wrongSide = true;
+        }
+        boolean noTarget = false;
+        try
+        {
+            s16.useSkill(s16.current().getSkills().get(0), null);
+        }
+        catch (IllegalArgumentException ex)
+        {
+            noTarget = true;
+        }
+        check("스킬 대상: 다른 편이나 대상 없음은 거부하고 마나는 쓰지 않는다",
+                wrongSide && noTarget && s16.current().getMana() == s16.current().getMaxMana());
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

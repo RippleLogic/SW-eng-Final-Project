@@ -19,6 +19,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,14 +28,16 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 
 /* 전투 장면: 지하 던전 배경 위에 아군(왼쪽)과 적(오른쪽)이 마주 선다. 전열이 가운데에 가깝다. */
 class ScenePanel extends JPanel
 {
-    interface AllyClick
+    /* 대상을 고르는 중에 플레이어가 대상을 클릭했을 때 */
+    interface TargetPick
     {
-        void clicked(PartyMember ally);
+        void picked(Combatant unit);
     }
 
     private static class Floater
@@ -72,13 +75,15 @@ class ScenePanel extends JPanel
     private BufferedImage vignette = null;
 
     private BattleSession session;
-    private boolean targeting = false;
+    private Skill.Target aim = null;           // 대상을 고르는 중이면 그 종류, 아니면 null
     private String hint = null;
     private String banner = null;
     private Color bannerColor = GOLD;
     private long bannerSince = 0;
-    private Combatant hoverAlly = null;
-    private AllyClick listener;
+    private Combatant hoverUnit = null;      // 지금 포인터가 가리키는, 고를 수 있는 대상
+    private Point mouse = null;
+    private TargetPick listener;
+    private Runnable cancelListener;
     private final List<Floater> floaters = new ArrayList<>();
     private final Map<Combatant, Long> hits = new HashMap<>();
 
@@ -93,20 +98,47 @@ class ScenePanel extends JPanel
             @Override
             public void mouseMoved(MouseEvent e)
             {
-                Combatant u = unitAt(e.getPoint());
-                hoverAlly = (targeting && u instanceof PartyMember && !u.isDead()) ? u : null;
-                setCursor(hoverAlly != null ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+                mouse = e.getPoint();
+                Combatant u = unitAt(mouse);
+                hoverUnit = isValid(u) ? u : null;
+                if (aim != null)
+                {
+                    setCursor(Cursor.getPredefinedCursor(hoverUnit != null ? Cursor.HAND_CURSOR : Cursor.CROSSHAIR_CURSOR));
+                }
             }
         });
         addMouseListener(new MouseAdapter()
         {
             @Override
+            public void mouseExited(MouseEvent e)
+            {
+                mouse = null;
+                hoverUnit = null;
+            }
+
+            @Override
             public void mouseClicked(MouseEvent e)
             {
-                Combatant u = unitAt(e.getPoint());
-                if (targeting && listener != null && u instanceof PartyMember && !u.isDead())
+                if (aim == null)
                 {
-                    listener.clicked((PartyMember) u);
+                    return;
+                }
+                if (SwingUtilities.isRightMouseButton(e))
+                {
+                    if (cancelListener != null)
+                    {
+                        cancelListener.run();
+                    }
+                    return;
+                }
+                Combatant u = unitAt(e.getPoint());
+                if (isValid(u) && listener != null)
+                {
+                    listener.picked(u);
+                }
+                else if (aim == Skill.Target.FRONT_ENEMY && u instanceof Monster && !u.isDead())
+                {
+                    floater(u, "맨 앞의 적만", GOLD);     // 규칙상 맨 앞의 적만 고를 수 있다
                 }
             }
         });
@@ -120,24 +152,51 @@ class ScenePanel extends JPanel
         floaters.clear();
         hits.clear();
         banner = null;
-        targeting = false;
-        hint = null;
+        setTargeting(null, null);
     }
 
-    void setListener(AllyClick listener)
+    void setListener(TargetPick listener)
     {
         this.listener = listener;
     }
 
-    void setTargeting(boolean on, String hint)
+    void setCancelListener(Runnable cancelListener)
     {
-        this.targeting = on;
-        this.hint = on ? hint : null;
-        if (!on)
+        this.cancelListener = cancelListener;
+    }
+
+    /* aim이 null이면 대상 선택을 끝낸다. 아니면 그 종류의 대상을 고르게 하고 화살표가 포인터를 따라다닌다. */
+    void setTargeting(Skill.Target aim, String hint)
+    {
+        this.aim = aim;
+        this.hint = aim != null ? hint : null;
+        hoverUnit = null;
+        setCursor(aim != null ? Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR) : Cursor.getDefaultCursor());
+    }
+
+    /* 지금 고르는 종류에서 c를 대상으로 고를 수 있는지 */
+    private boolean isValid(Combatant c)
+    {
+        if (aim == null || c == null || c.isDead() || session == null)
         {
-            hoverAlly = null;
-            setCursor(Cursor.getDefaultCursor());
+            return false;
         }
+        switch (aim)
+        {
+            case FRONT_ENEMY:
+                return c == session.frontEnemy();
+            case ENEMY:
+            case ALL_ENEMIES:
+                return c instanceof Monster;
+            default:
+                return c instanceof PartyMember;
+        }
+    }
+
+    /* 적 전체나 아군 전체를 향하는 종류는 한 명에 포인터를 대면 전체가 강조된다 */
+    private boolean aimsAtGroup()
+    {
+        return aim == Skill.Target.ALL_ENEMIES || aim == Skill.Target.ALL_ALLIES;
     }
 
     void setBanner(String text, Color color)
@@ -288,6 +347,7 @@ class ScenePanel extends JPanel
                 }
             }
             paintTargetBracket(g, now);
+            paintAimArrow(g, now);
             paintFloaters(g, now);
         }
         paintVignette(g, w, h);
@@ -427,14 +487,15 @@ class ScenePanel extends JPanel
             g2.fill(new Ellipse2D.Float(-r, -r, r * 2, r * 2));
             g2.dispose();
         }
-        if (targeting && ally && !dead)
+        if (isValid(c))
         {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.translate(x, gy);
             g2.scale(1, 0.32);
             double pulse = 0.7 + 0.3 * Math.sin(now / 160.0);
-            boolean hov = c == hoverAlly;
-            g2.setColor(new Color(110, 220, 120, (int) ((hov ? 255 : 170) * pulse)));
+            boolean hov = hoverUnit != null && (c == hoverUnit || aimsAtGroup());
+            Color ring = ally ? new Color(110, 220, 120) : new Color(230, 80, 60);
+            g2.setColor(new Color(ring.getRed(), ring.getGreen(), ring.getBlue(), (int) ((hov ? 255 : 170) * pulse)));
             g2.setStroke(new BasicStroke(hov ? 7f : 4f));
             float r = 62 * s;
             g2.draw(new Ellipse2D.Float(-r, -r, r * 2, r * 2));
@@ -572,7 +633,7 @@ class ScenePanel extends JPanel
 
     private void paintTargetBracket(Graphics2D g, long now)
     {
-        if (session.getPhase() != BattleSession.Phase.PLAYER || targeting)
+        if (session.getPhase() != BattleSession.Phase.PLAYER || aim != null)
         {
             return;
         }
@@ -598,6 +659,64 @@ class ScenePanel extends JPanel
         g.drawLine(x1, y2, x1, y2 - len);
         g.drawLine(x2, y2, x2 - len, y2);
         g.drawLine(x2, y2, x2, y2 - len);
+    }
+
+    /* 행동하는 아군에서 포인터까지 포물선 화살표. 고를 수 있는 대상 위에 있으면 대상에 달라붙고 색이 진해진다. */
+    private void paintAimArrow(Graphics2D g, long now)
+    {
+        PartyMember actor = session.current();
+        if (aim == null || actor == null || mouse == null)
+        {
+            return;
+        }
+        float s = scale();
+        double x0 = unitX(actor) + 14 * s;
+        double y0 = groundY() - Figures.heightOf(actor) * s * 0.6;
+        double x1 = mouse.x;
+        double y1 = mouse.y;
+        boolean locked = hoverUnit != null;
+        if (locked)
+        {
+            x1 = unitX(hoverUnit);
+            y1 = groundY() - Figures.heightOf(hoverUnit) * s * 0.55;
+        }
+        boolean toAllies = aim == Skill.Target.ALLY || aim == Skill.Target.ALL_ALLIES;
+        Color base = toAllies ? new Color(110, 220, 120) : new Color(0xD64532);
+        Color color = locked ? base : new Color(0xE3B74D);
+
+        // 제어점을 두 점의 가운데 위쪽에 둔 2차 곡선: 멀수록 더 높이 솟는다
+        double dist = Math.hypot(x1 - x0, y1 - y0);
+        double cx = (x0 + x1) / 2;
+        double cy = Math.min(y0, y1) - Math.max(70, dist * 0.35);
+
+        int dots = 22;
+        for (int i = 1; i <= dots; i++)
+        {
+            double t = 0.93 * i / dots;
+            double u = 1 - t;
+            double px = u * u * x0 + 2 * u * t * cx + t * t * x1;
+            double py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+            double r = 3 + 6 * t;
+            g.setColor(new Color(0, 0, 0, 150));
+            g.fill(new Ellipse2D.Double(px - r - 1.5, py - r - 1.5, (r + 1.5) * 2, (r + 1.5) * 2));
+            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), locked ? 235 : 170));
+            g.fill(new Ellipse2D.Double(px - r, py - r, r * 2, r * 2));
+        }
+
+        // 화살촉: 곡선 끝의 접선 방향
+        double ang = Math.atan2(y1 - cy, x1 - cx);
+        double size = (locked ? 26 : 22) + (locked ? 3 * Math.sin(now / 120.0) : 0);
+        Path2D head = new Path2D.Double();
+        head.moveTo(x1, y1);
+        head.lineTo(x1 - size * Math.cos(ang - 0.45), y1 - size * Math.sin(ang - 0.45));
+        head.lineTo(x1 - size * 0.6 * Math.cos(ang), y1 - size * 0.6 * Math.sin(ang));
+        head.lineTo(x1 - size * Math.cos(ang + 0.45), y1 - size * Math.sin(ang + 0.45));
+        head.closePath();
+        g.setColor(new Color(0, 0, 0, 170));
+        g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(head);
+        g.setColor(color);
+        g.fill(head);
     }
 
     private void paintFloaters(Graphics2D g, long now)
@@ -637,7 +756,7 @@ class ScenePanel extends JPanel
         g.setFont(UI_BOLD);
         String text;
         Color color;
-        if (targeting && hint != null)
+        if (aim != null && hint != null)
         {
             text = hint;
             color = new Color(0x7BE08A);
