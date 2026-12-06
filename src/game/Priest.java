@@ -9,17 +9,18 @@ public class Priest extends PartyMember
     {
         super(name, 50, 10, 300, 20, 100, 5);
 
-        addSkill(new Skill("치유", 30, 1)
+        addSkill(new Skill("치유", 30, 1, Skill.Target.ALLY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 PartyMember ally = (PartyMember) target;
-                ally.heal(user.healOf(ally.getMaxHealth() / 4));
+                // 최대 체력의 25% + 지능의 40%
+                ally.heal(user.healOf(ally.getMaxHealth() / 4 + user.getIntelligence() * 4 / 10));
             }
         });
 
-        addSkill(new Skill("마나의 기도", 60, 3)
+        addSkill(new Skill("마나의 기도", 60, 3, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
@@ -28,13 +29,14 @@ public class Priest extends PartyMember
                 {
                     if (ally != user && !ally.isDead())
                     {
-                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10);
+                        // 최대 마나의 30% + 사제 지능의 30%
+                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10 + user.getIntelligence() * 3 / 10);
                     }
                 }
             }
         });
 
-        addSkill(new Skill("축복의 함성", 80, 4)
+        addSkill(new Skill("축복의 함성", 80, 4, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
@@ -59,7 +61,18 @@ public class Priest extends PartyMember
             return false;
         }
         passiveCooldown = 3;
+        if (battle != null)
+        {
+            battle.passiveTriggered(this, "피해 직후의 디버프 해제", victim.getName(), 0);
+        }
         return true;
+    }
+
+    @Override
+    public void endBattle()
+    {
+        passiveCooldown = 0;
+        super.endBattle();
     }
 
     @Override

@@ -13,6 +13,12 @@ public class Effects
         list.add(effect);
     }
 
+    /* 현재 걸려 있는 효과 목록 (UI 표시용, 읽기 전용) */
+    public List<StatusEffect> getAll()
+    {
+        return java.util.Collections.unmodifiableList(list);
+    }
+
     /* 같은 종류 효과의 비율 합 */
     public double total(StatusEffect.Type type)
     {
@@ -51,6 +57,12 @@ public class Effects
             }
         }
         return false;
+    }
+
+    /* 걸려 있는 효과를 모두 없앤다 */
+    public void clear()
+    {
+        list.clear();
     }
 
     /* 행동을 마칠 때마다 호출. 턴이 끝난 효과는 제거 */

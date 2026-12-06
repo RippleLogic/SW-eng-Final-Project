@@ -3,14 +3,27 @@ package game;
 /* 액티브 스킬. 동작은 apply를 오버라이딩해서 정한다. */
 public abstract class Skill
 {
+    /* 스킬이 누구를 향하는지. 화면은 이것으로 대상 선택 방식을 정한다. */
+    public enum Target
+    {
+        FRONT_ENEMY,    // 맨 앞의 적 한 명. 기본 공격이 쓴다. 스킬은 쓰지 않는다.
+        ENEMY,          // 적 한 명을 직접 고른다
+        ALL_ENEMIES,    // 적 전체
+        ALLY,           // 아군 한 명을 직접 고른다 (자신 포함)
+        SELF,           // 사용자 자신. 대상을 고르지 않는다.
+        ALL_ALLIES      // 아군 전체
+    }
+
     private final String name;
     private final int manaCost;
     private final int cooldown;
+    private final Target target;
     private int cooldownLeft = 0;
 
-    protected Skill(String name, int manaCost, int cooldown)
+    protected Skill(String name, int manaCost, int cooldown, Target target)
     {
         this.name = name;
+        this.target = target;
         this.manaCost = manaCost;
         this.cooldown = cooldown;
     }
@@ -25,9 +38,46 @@ public abstract class Skill
         return manaCost;
     }
 
-    public boolean canUse(PartyMember user)
+    public int getCooldownLeft()
     {
-        return cooldownLeft == 0 && user.getMana() >= manaCost;
+        return cooldownLeft;
+    }
+
+    public Target getTarget()
+    {
+        return target;
+    }
+
+    /* 아군 한 명을 골라야 하는 스킬이면 true */
+    public boolean targetsAlly()
+    {
+        return target == Target.ALLY;
+    }
+
+    /* 적이든 아군이든 한 명을 직접 골라야 하는 스킬이면 true */
+    public boolean needsTarget()
+    {
+        return target == Target.ENEMY || target == Target.ALLY;
+    }
+
+    public final boolean canUse(PartyMember user)
+    {
+        return unusableReason(user) == null;
+    }
+
+    /* 지금 사용하지 못하는 이유. 사용할 수 있으면 null.
+       직업이 마나와 쿨타임 말고 다른 조건을 두려면 오버라이딩하고, 먼저 super를 불러 그 결과가 null일 때만 자기 조건을 본다. */
+    public String unusableReason(PartyMember user)
+    {
+        if (cooldownLeft > 0)
+        {
+            return "쿨타임 중입니다 (" + cooldownLeft + "턴)";
+        }
+        if (user.getMana() < manaCost)
+        {
+            return "마나가 부족합니다 (필요 " + manaCost + ", 현재 " + user.getMana() + ")";
+        }
+        return null;
     }
 
     /* 마나를 소모하고 쿨타임을 건 뒤 효과를 적용한다. 사용하지 못하면 false */
@@ -44,8 +94,14 @@ public abstract class Skill
         return true;
     }
 
-    /* target은 대상을 고르는 스킬에서만 쓴다 (아군 대상 스킬은 PartyMember) */
+    /* target은 대상을 고르는 스킬(ENEMY, ALLY)에서만 쓴다. 그 밖의 스킬에서는 null이다. */
     protected abstract void apply(PartyMember user, Battle battle, Combatant target);
+
+    /* 전투가 끝나면 쿨타임을 처음 상태로 돌린다 */
+    void resetCooldown()
+    {
+        cooldownLeft = 0;
+    }
 
     void tickCooldown()
     {
