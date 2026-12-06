@@ -1,6 +1,6 @@
 package game;
 
-/* 속성 A 지능 직업(사제). 치유와 지원을 맡는다. */
+/* 성 속성 지능 직업(수호자). 치유와 지원을 맡는다. */
 public class Priest extends PartyMember
 {
     private int passiveCooldown = 0;
@@ -8,15 +8,21 @@ public class Priest extends PartyMember
     public Priest(String name)
     {
         super(name, 50, 10, 300, 20, 100, 5);
+        setPassive("정화");
 
-        addSkill(new Skill("치유", 30, 1, Skill.Target.ALLY)
+        addSkill(new Skill("치유의 기도", 30, 3, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
-                PartyMember ally = (PartyMember) target;
-                // 최대 체력의 25% + 지능의 40%
-                ally.heal(user.healOf(ally.getMaxHealth() / 4 + user.getIntelligence() * 4 / 10));
+                for (PartyMember ally : battle.getAllies())
+                {
+                    if (!ally.isDead())
+                    {
+                        // 아군 각각 최대 체력의 20% + 수호자 지능의 30%
+                        ally.heal(user.healOf(ally.getMaxHealth() / 5 + user.getIntelligence() * 3 / 10));
+                    }
+                }
             }
         });
 
@@ -27,16 +33,16 @@ public class Priest extends PartyMember
             {
                 for (PartyMember ally : battle.getAllies())
                 {
-                    if (ally != user && !ally.isDead())
+                    if (!ally.isDead())
                     {
-                        // 최대 마나의 30% + 사제 지능의 30%
-                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10 + user.getIntelligence() * 3 / 10);
+                        // 최대 마나의 30% + 수호자 지능의 20%
+                        ally.setMana(ally.getMana() + ally.getMaxMana() * 3 / 10 + user.getIntelligence() * 2 / 10);
                     }
                 }
             }
         });
 
-        addSkill(new Skill("축복의 함성", 80, 4, Skill.Target.ALL_ALLIES)
+        addSkill(new Skill("축복의 기도", 80, 4, Skill.Target.ALL_ALLIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)

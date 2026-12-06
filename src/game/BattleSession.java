@@ -44,6 +44,7 @@ public class BattleSession
         this.random = random;
         // 소환으로 적이 늘어나므로 수정 가능한 리스트로 둔다
         this.battle = new Battle(allies, new ArrayList<Combatant>(monsters));
+        battle.setRandom(random);
         battle.setPassiveListener((owner, detail, target, value) ->
                 emit(BattleEvent.Type.PASSIVE_TRIGGERED, owner.getName(), target, detail, value, 0, 0));
         battle.start();
@@ -127,9 +128,12 @@ public class BattleSession
     {
         PartyMember m = requireActor();
         Combatant target = battle.frontEnemy();
-        int damage = m.damageOf(m.getStrength());
-        tracked(event(BattleEvent.Type.BASIC_ATTACK, m.getName(), target.getName(), null, damage, 0, 0),
-                () -> target.takeDamage(damage));
+        int damage = m.damageOn(target, m.getStrength());
+        tracked(event(BattleEvent.Type.BASIC_ATTACK, m.getName(), target.getName(), null, damage, 0, 0), () ->
+        {
+            target.takeDamage(damage);
+            m.onDamageDealt(target);
+        });
         finishAction(() -> tryCombinedAttack(m, damage));
     }
 
@@ -156,6 +160,7 @@ public class BattleSession
             tracked(event(BattleEvent.Type.COMBINED_ATTACK, partner.getName(), target.getName(), null, damage, 0, 0), () ->
             {
                 target.takeDamage(damage);
+                partner.onDamageDealt(target);
                 attacker.onCombinedAttack(attackerDamage);
                 partner.onCombinedAttack(damage);
             });
@@ -168,6 +173,10 @@ public class BattleSession
     public boolean useSkill(Skill skill, Combatant target)
     {
         PartyMember m = requireActor();
+        if (skill.targetPlan(m) != null)
+        {
+            throw new IllegalArgumentException("대상을 여러 번 골라야 한다: " + skill.getName());
+        }
         if (skill.needsTarget())
         {
             List<? extends Combatant> side = skill.targetsAlly() ? battle.getAllies() : battle.getEnemies();
@@ -189,6 +198,54 @@ public class BattleSession
                 skill.getName(), 0, 0, 0), () -> skill.use(m, battle, chosen));
         finishAction(null);
         return true;
+    }
+
+    /* 대상을 여러 번 고르는 스킬(다락방 의사의 폭포수)을 쓴다. targets는 skill.targetPlan과 같은 길이와 종류여야 한다.
+       고를 수 없는 대상이면 IllegalArgumentException. 사용하지 못하면 false. */
+    public boolean useSkillMulti(Skill skill, List<Combatant> targets)
+    {
+        PartyMember m = requireActor();
+        List<Skill.Target> plan = skill.targetPlan(m);
+        if (plan == null || targets == null || targets.size() != plan.size())
+        {
+            throw new IllegalArgumentException("대상 수가 맞지 않다: " + skill.getName());
+        }
+        for (int i = 0; i < plan.size(); i++)
+        {
+            List<? extends Combatant> side = plan.get(i) == Skill.Target.ALLY ? battle.getAllies() : battle.getEnemies();
+            if (targets.get(i) == null || targets.get(i).isDead() || !side.contains(targets.get(i)))
+            {
+                throw new IllegalArgumentException("고를 수 없는 대상이다: " + skill.getName());
+            }
+        }
+        if (!skill.canUse(m))
+        {
+            return false;
+        }
+        List<Combatant> chosen = new ArrayList<>(targets);
+        tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), null, skill.getName(), 0, 0, 0),
+                () -> skill.useMulti(m, battle, chosen));
+        finishAction(null);
+        return true;
+    }
+
+    /* 다락방 의사의 기본 공격: 가장 먼저 만든 물약을 한 개 던진다. 해로운 물약은 적에게, 이로운 물약은 아군에게 던진다. */
+    public void throwPotion(Combatant target)
+    {
+        PartyMember m = requireActor();
+        PotionMage.Potion potion = m instanceof PotionMage ? ((PotionMage) m).nextPotion() : null;
+        if (potion == null)
+        {
+            throw new IllegalStateException("던질 물약이 없다");
+        }
+        List<? extends Combatant> side = potion.isHarmful() ? battle.getEnemies() : battle.getAllies();
+        if (target == null || target.isDead() || !side.contains(target))
+        {
+            throw new IllegalArgumentException("고를 수 없는 대상이다: 물약 " + potion.label());
+        }
+        tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), target.getName(), "물약 던지기(" + potion.label() + ")", 0, 0, 0),
+                () -> ((PotionMage) m).throwNext(target));
+        finishAction(null);
     }
 
     public void skipTurn()
@@ -290,9 +347,11 @@ public class BattleSession
                 if (!m.isStunned())
                 {
                     phase = Phase.PLAYER;
+                    diffAround(m::onTurnStart);
                     return;
                 }
                 emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0);
+                diffAround(() -> poison(m));
                 m.endTurn();
                 diffAround(() ->            // 기절해도 마나는 차고 턴 종료 패시브(압력솥 장판)는 발동한다
                 {
@@ -325,6 +384,7 @@ public class BattleSession
     private void finishAction(Runnable bonus)
     {
         PartyMember actor = (PartyMember) order.get(pos);
+        diffAround(() -> poison(actor));
         actor.endTurn();
         diffAround(() ->
         {
@@ -346,11 +406,23 @@ public class BattleSession
     private void act(Monster m)
     {
         lastEnemy = m;
-        BattleEvent header = m.isStunned()
-                ? event(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0)
+        boolean trapped = !m.isStunned() && m.getEffects().has(StatusEffect.Type.TRAP) && m.intentType().isAttack();
+        BattleEvent header = m.isStunned() || trapped
+                ? event(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, m.isStunned() ? "STUN" : "TRAP", 0, 0, 0)
                 : event(BattleEvent.Type.MONSTER_ACT, m.getName(), null, m.intent(), 0, 0, 0);
         tracked(header, () -> m.act(battle));
+        diffAround(() -> poison(m));
         m.endTurn();
+    }
+
+    /* 중독: 행동을 마칠 때마다 중독 피해(마법 피해)를 받는다. 지속 턴은 endTurn이 줄인다. */
+    private void poison(Combatant c)
+    {
+        int damage = (int) c.getEffects().total(StatusEffect.Type.POISON);
+        if (damage > 0 && !c.isDead())
+        {
+            c.takeMagicDamage(damage);
+        }
     }
 
     private boolean checkEnd()

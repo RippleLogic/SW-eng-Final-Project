@@ -30,7 +30,7 @@ class TitlePanel extends JPanel
 
     // 그림에만 쓰는 파티. 게임의 파티는 새 게임을 시작할 때 따로 만든다.
     private final List<PartyMember> models =
-            List.of(new Paladin("팔라딘"), new Priest("사제"), new LightKnight("기사"));
+            List.of(new Paladin("성기사"), new Priest("수호자"), new LightKnight("발키리"));
 
     private BufferedImage backdrop = null;     // 움직이지 않는 배경, 제목, 바닥선
 

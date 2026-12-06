@@ -11,7 +11,7 @@ public final class BattleEvent
         BATTLE_START,     // 전투 시작
         ROUND_START,      // 라운드 시작. detail = "ALLY" 또는 "ENEMY"(선공 진영)
         ENEMY_INTENT,     // 라운드 시작 때 알리는 적의 다음 행동. actor = 적, detail = 행동 설명
-        TURN_SKIPPED,     // 기절해서 행동하지 못함. actor = 대상, detail = "STUN"
+        TURN_SKIPPED,     // 행동하지 못함. actor = 대상, detail = "STUN"(기절) 또는 "TRAP"(덫에 걸려 공격이 취소됨)
         BASIC_ATTACK,     // 아군의 기본 공격. actor, target, value = 준 피해량(방어도 계산 전)
         SKILL_USED,       // 아군의 스킬 사용. actor, detail = 스킬 이름, target = 아군 대상(없으면 null)
         WAIT,             // 아군이 턴을 넘김. actor
@@ -109,7 +109,7 @@ public final class BattleEvent
             case ENEMY_INTENT:
                 return actor + "의 다음 행동: " + detail;
             case TURN_SKIPPED:
-                return actor + "은(는) 기절해서 행동할 수 없다.";
+                return "TRAP".equals(detail) ? actor + "은(는) 덫에 걸려 공격이 취소된다." : actor + "은(는) 기절해서 행동할 수 없다.";
             case BASIC_ATTACK:
                 return actor + "의 공격 -> " + target + " (" + value + ")";
             case SKILL_USED:

@@ -60,6 +60,19 @@ public abstract class Skill
         return target == Target.ENEMY || target == Target.ALLY;
     }
 
+    /* 대상을 여러 번 골라야 하는 스킬이면 고를 대상 종류를 차례로 돌려준다 (종류는 ENEMY 또는 ALLY). 아니면 null.
+       이런 스킬은 BattleSession.useSkillMulti(skill, 대상 목록)으로 쓰고, applyMulti를 재정의한다. */
+    public java.util.List<Target> targetPlan(PartyMember user)
+    {
+        return null;
+    }
+
+    /* 화면에 보여 줄 i번째 대상의 설명 (예: 어떤 물약인지). 없으면 null */
+    public String planLabel(PartyMember user, int index)
+    {
+        return null;
+    }
+
     public final boolean canUse(PartyMember user)
     {
         return unusableReason(user) == null;
@@ -87,15 +100,37 @@ public abstract class Skill
         {
             return false;
         }
-        user.setMana(user.getMana() - manaCost);
-        // 사용한 턴의 endTurn에서도 1 줄어드므로 +1해야 다음 cooldown턴 동안 막힌다
-        cooldownLeft = cooldown + 1;
+        pay(user);
         apply(user, battle, target);
         return true;
     }
 
+    /* targetPlan이 있는 스킬을 쓴다. targets는 plan과 같은 길이다. */
+    public final boolean useMulti(PartyMember user, Battle battle, java.util.List<Combatant> targets)
+    {
+        if (!canUse(user))
+        {
+            return false;
+        }
+        pay(user);
+        applyMulti(user, battle, targets);
+        return true;
+    }
+
+    private void pay(PartyMember user)
+    {
+        user.setMana(user.getMana() - manaCost);
+        // 사용한 턴의 endTurn에서도 1 줄어드므로 +1해야 다음 cooldown턴 동안 막힌다
+        cooldownLeft = cooldown + 1;
+    }
+
     /* target은 대상을 고르는 스킬(ENEMY, ALLY)에서만 쓴다. 그 밖의 스킬에서는 null이다. */
     protected abstract void apply(PartyMember user, Battle battle, Combatant target);
+
+    /* 대상을 여러 번 고르는 스킬의 효과. 그런 스킬은 apply를 비워 둔다. */
+    protected void applyMulti(PartyMember user, Battle battle, java.util.List<Combatant> targets)
+    {
+    }
 
     /* 전투가 끝나면 쿨타임을 처음 상태로 돌린다 */
     void resetCooldown()

@@ -18,6 +18,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     private int mana;
     private boolean hitSinceLastEffect = false;
     private PartyMember protector = null;
+    private String passiveName = null;
 
     private final Effects effects = new Effects();
     private final List<Skill> skills = new ArrayList<>();
@@ -38,6 +39,23 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         this.agility = agility;
     }
 
+    /* 패시브 이름. 정해지지 않았으면 null (파티 선택 화면이 보여 준다) */
+    public String getPassiveName()
+    {
+        return passiveName;
+    }
+
+    protected void setPassive(String name)
+    {
+        this.passiveName = name;
+    }
+
+    /* 직업 전용 자원을 "정신력 12"처럼 글자로 돌려준다. 없으면 null. 전투 화면이 능력치 밑에 보여 준다. */
+    public String getExtraStat()
+    {
+        return null;
+    }
+
     /* ---- 직업이 필요할 때 오버라이딩하는 패시브 훅 ---- */
 
     /* 전투 시작 시 발동하는 패시브 */
@@ -46,6 +64,22 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     }
 
     static final int MANA_PER_TURN = 2;   // 행동을 마칠 때마다 회복하는 마나
+
+    /* 이 파티원의 차례가 시작될 때(기절해서 건너뛰는 차례는 제외) 발동하는 패시브. 변화는 전투 기록에 남는다. */
+    public void onTurnStart()
+    {
+    }
+
+    /* 이 파티원의 공격(기본 공격, 합동공격)이 target에게 피해를 준 직후 */
+    public void onDamageDealt(Combatant target)
+    {
+    }
+
+    /* target에게 주는 피해. 기본은 damageOf(base)이고, 상대에 따라 달라지는 패시브가 재정의한다. */
+    public int damageOn(Combatant target, int base)
+    {
+        return damageOf(base);
+    }
 
     /* 이 파티원이 행동을 마친 직후(턴 종료 처리 뒤) 발동하는 패시브. 일으킨 변화는 전투 기록에 남는다. */
     public void onTurnEnd()

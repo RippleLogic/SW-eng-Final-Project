@@ -59,6 +59,31 @@ public class Effects
         return false;
     }
 
+    /* 해로운 효과(디버프)만 모두 없앤다 */
+    public void clearDebuffs()
+    {
+        list.removeIf(StatusEffect::isDebuff);
+    }
+
+    /* 해로운 효과가 하나라도 걸려 있으면 true */
+    public boolean hasDebuff()
+    {
+        for (StatusEffect e : list)
+        {
+            if (e.isDebuff())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 한 종류의 효과를 모두 없앤다 */
+    public void clear(StatusEffect.Type type)
+    {
+        list.removeIf(e -> e.getType() == type);
+    }
+
     /* 걸려 있는 효과를 모두 없앤다 */
     public void clear()
     {

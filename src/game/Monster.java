@@ -143,6 +143,18 @@ public abstract class Monster extends GameCharacter implements Combatant
         {
             return;
         }
+        if (effects.has(StatusEffect.Type.TRAP))
+        {
+            // 덫 표식: 공격하려 하면 행동이 취소되고 피해를 입고 기절한다. 공격이 아니면 표식만 사라진다.
+            int trapDamage = (int) effects.total(StatusEffect.Type.TRAP);
+            effects.clear(StatusEffect.Type.TRAP);
+            if (intentType().isAttack())
+            {
+                takeDamage(trapDamage);
+                effects.add(new StatusEffect(StatusEffect.Type.STUN, 0, 2));   // 이번 행동은 취소됐고, 다음 행동 1번도 못 한다
+                return;
+            }
+        }
         performAction(battle);
     }
 

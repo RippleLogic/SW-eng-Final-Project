@@ -791,6 +791,11 @@ class ScenePanel extends JPanel
             y += 12;
             bar(g, bx, y, bw, 10, p.getMana(), p.getMaxMana(), new Color(0x3A74B8), "마나 " + p.getMana());
             y += 14;
+            if (p.getExtraStat() != null)
+            {
+                drawShadowed(g, p.getExtraStat(), x, y + 10, new Color(0xB98BF0));   // 직업 전용 자원(정신력)은 숫자로만
+                y += 14;
+            }
         }
         else
         {
@@ -830,6 +835,8 @@ class ScenePanel extends JPanel
             case ATTACK_NULLIFY:  return "무";
             case INTELLIGENCE_UP: return "지";
             case DAMAGE_UP:       return "공";
+            case POISON:          return "독";
+            case TRAP:            return "덫";
             default:              return "강";
         }
     }

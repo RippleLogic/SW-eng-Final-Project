@@ -62,15 +62,15 @@ class PartySelectDialog extends JDialog
     private static List<Job> jobs()
     {
         return List.of(
-            new Job("팔라딘", "성", "힘", () -> new Paladin("팔라딘")),
-            new Job("광전사", "인간", "힘", () -> new Berserker("광전사")),
-            new Job("압력솥 탱커", "암", "힘", () -> new PressureTank("압력솥 탱커")),
-            new Job("사제", "성", "지능", () -> new Priest("사제")),
-            new Job("포션 마법사", "인간", "지능", () -> new PotionMage("포션 마법사")),
+            new Job("성기사", "성", "힘", () -> new Paladin("성기사")),
+            new Job("버서커", "인간", "힘", () -> new Berserker("버서커")),
+            new Job("심연체", "암", "힘", () -> new PressureTank("심연체")),
+            new Job("수호자", "성", "지능", () -> new Priest("수호자")),
+            new Job("다락방 의사", "인간", "지능", () -> new PotionMage("다락방 의사")),
             new Job("네크로", "암", "지능", () -> new Necromancer("네크로")),
-            new Job("기사", "성", "민첩", () -> new LightKnight("기사")),
-            new Job("덫사냥꾼", "인간", "민첩", () -> new TrapHunter("덫사냥꾼")),
-            new Job("처형인", "암", "민첩", () -> new Executioner("처형인")));
+            new Job("발키리", "성", "민첩", () -> new LightKnight("발키리")),
+            new Job("추격자", "인간", "민첩", () -> new TrapHunter("추격자")),
+            new Job("공허 아귀", "암", "민첩", () -> new Executioner("공허 아귀")));
     }
 
     private final List<Job> all = jobs();
@@ -101,23 +101,29 @@ class PartySelectDialog extends JDialog
         add(top, BorderLayout.NORTH);
 
         // 열 머리글(속성) + 카드 9장
-        JPanel grid = new JPanel(new GridLayout(4, 3, 10, 8));
-        grid.setOpaque(false);
-        grid.setBorder(BorderFactory.createEmptyBorder(4, 16, 4, 16));
+        JPanel headers = new JPanel(new GridLayout(1, 3, 10, 0));
+        headers.setOpaque(false);
         for (String attribute : new String[] { "성", "인간", "암" })
         {
             JLabel l = new JLabel(attribute + " 속성", SwingConstants.CENTER);
             l.setForeground(GOLD);
             l.setFont(new Font("Batang", Font.BOLD, 18));
-            grid.add(l);
+            headers.add(l);
         }
+        JPanel grid = new JPanel(new GridLayout(3, 3, 10, 8));
+        grid.setOpaque(false);
         for (Job j : all)
         {
             JobCard card = new JobCard(j);
             cards.add(card);
             grid.add(card);
         }
-        add(grid, BorderLayout.CENTER);
+        JPanel center = new JPanel(new BorderLayout(0, 6));
+        center.setOpaque(false);
+        center.setBorder(BorderFactory.createEmptyBorder(4, 16, 4, 16));
+        center.add(headers, BorderLayout.NORTH);
+        center.add(grid, BorderLayout.CENTER);
+        add(center, BorderLayout.CENTER);
 
         // 아래: 고른 파티와 버튼
         slots.setForeground(PARCH);
@@ -286,7 +292,9 @@ class PartySelectDialog extends JDialog
             {
                 line += "  (나머지 준비 중)";
             }
-            g.drawString(line, 16, 118);
+            g.drawString(line, 16, 114);
+            g.setColor(m.getPassiveName() != null ? new Color(0x9FD6A7) : new Color(0xB5322B));
+            g.drawString(m.getPassiveName() != null ? "패시브  " + m.getPassiveName() : "패시브 준비 중", 16, 134);
 
             if (picked)
             {

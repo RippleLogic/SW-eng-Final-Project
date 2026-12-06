@@ -53,6 +53,11 @@ public class BattleSessionTest
         return new BattleSession(p, m, msg -> { }, rolled(true, roll));
     }
 
+    static boolean near2(double a, double b)
+    {
+        return Math.abs(a - b) < 1e-9;
+    }
+
     static long combinedCount(BattleSession s)
     {
         return s.getEvents().stream().filter(x -> x.getType() == BattleEvent.Type.COMBINED_ATTACK).count();
@@ -122,6 +127,27 @@ public class BattleSessionTest
         public Mob1()
         {
             super("일반몹1", Grade.NORMAL, 30, 0, 10);
+        }
+
+        @Override
+        public Intent intentType()
+        {
+            return Intent.ATTACK;
+        }
+
+        @Override
+        protected void performAction(Battle battle)
+        {
+            strike(frontAlly(battle), 1.0);
+        }
+    }
+
+    /* 체력이 많은 일반 몬스터 (덫 표식의 피해를 버티게 한다) */
+    static class SturdyMob extends Monster
+    {
+        public SturdyMob()
+        {
+            super("튼튼한 적", Grade.NORMAL, 200, 0, 10);
         }
 
         @Override
@@ -359,12 +385,12 @@ public class BattleSessionTest
 
         // --- 합동공격: 아군이 기본 공격을 하면 민첩 아군(기사, 민첩 50)이 50% 확률로 함께 공격한다 ---
         BattleSession s4 = sessionRoll(party(), mobs(new Elite1(), new Mob3()), 0.0);
-        s4.basicAttack(); // 팔라딘(50)이 정예(방어도 10, 체력 80)를 공격 -> 25% 줄어 37, 방어도 10 소모 후 체력 53, 합동공격으로 기사(20)가 이어서 -> 체력 33
+        s4.basicAttack(); // 팔라딘(50)이 정예(방어도 10, 체력 80)를 공격 -> 25% 줄어 37, 방어도 10 소모 후 체력 53, 합동공격으로 발키리(40)가 이어서 -> 체력 13
         BattleEvent comb = s4.getEvents().stream()
                 .filter(x -> x.getType() == BattleEvent.Type.COMBINED_ATTACK).findFirst().orElse(null);
         check("합동공격: 확률에 걸리면 기사가 같은 적을 함께 공격한다",
-                comb != null && comb.getActor().equals("기사") && comb.getTarget().equals("정예몹1") && comb.getValue() == 20);
-        check("합동공격: 두 공격의 피해가 모두 들어간다 (체력 80 -> 53 -> 33)", s4.getMonsters().get(0).getHealth() == 33);
+                comb != null && comb.getActor().equals("기사") && comb.getTarget().equals("정예몹1") && comb.getValue() == 40);
+        check("합동공격: 두 공격의 피해가 모두 들어간다 (체력 80 -> 53 -> 13)", s4.getMonsters().get(0).getHealth() == 13);
         toPlayer(s4);
         check("합동공격: 발동해도 아군의 다음 차례(사제)로 이어진다",
                 s4.getPhase() == BattleSession.Phase.PLAYER && s4.current().getName().equals("사제"));
@@ -487,12 +513,12 @@ public class BattleSessionTest
         boolean manaDrop = false;
         for (BattleEvent x : s11.getEvents())
         {
-            skillEvent |= x.getType() == BattleEvent.Type.SKILL_USED && "방패 강타".equals(x.getDetail());
+            skillEvent |= x.getType() == BattleEvent.Type.SKILL_USED && "심판".equals(x.getDetail());
             stunEffect |= x.getType() == BattleEvent.Type.EFFECTS_CHANGED && x.getTarget().equals("일반몹1")
                     && x.getDetail().startsWith("기절");
             manaDrop |= x.getType() == BattleEvent.Type.MANA_CHANGED && x.getFrom() == 100 && x.getTo() == 80;
         }
-        check("스킬 이벤트: 방패 강타 사용, 선두 적 기절, 마나 100->80", skillEvent && stunEffect && manaDrop);
+        check("스킬 이벤트: 심판 사용, 선두 적 기절, 마나 100->80", skillEvent && stunEffect && manaDrop);
         s11.enemyStep(); // 기절한 일반몹1의 차례
         check("스킬 이벤트: 기절한 적은 차례를 건너뛴다(TURN_SKIPPED)",
                 s11.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.TURN_SKIPPED
@@ -518,12 +544,12 @@ public class BattleSessionTest
         }
         check("패시브 이벤트: 기사 패시브는 합동공격 이벤트 뒤에 나온다", combinedAt >= 0 && passiveAt > combinedAt);
         PartyMember pal12 = s12.getAllies().get(0);
-        check("임시 방어도: 합동공격 뒤 전체 아군에게 기사가 준 피해량(20)이 부여된다",
-                pal12.getTempArmor() == 20 && s12.getAllies().get(1).getTempArmor() == 20
-                && s12.getAllies().get(2).getTempArmor() == 20);
-        check("임시 방어도: 변화 이벤트(0->20)가 남는다",
+        check("임시 방어도: 합동공격 뒤 전체 아군에게 기사가 준 피해량(40)이 부여된다",
+                pal12.getTempArmor() == 40 && s12.getAllies().get(1).getTempArmor() == 40
+                && s12.getAllies().get(2).getTempArmor() == 40);
+        check("임시 방어도: 변화 이벤트(0->40)가 남는다",
                 e12.stream().anyMatch(x -> x.getType() == BattleEvent.Type.TEMP_ARMOR_CHANGED
-                        && x.getTarget().equals("팔라딘") && x.getFrom() == 0 && x.getTo() == 20));
+                        && x.getTarget().equals("팔라딘") && x.getFrom() == 0 && x.getTo() == 40));
 
         // 팔라딘 패시브, 사제 패시브: 전투 객체에서 직접
         Paladin pal = new Paladin("팔라딘");
@@ -692,6 +718,110 @@ public class BattleSessionTest
         BattleSession s20 = new BattleSession(stunTank2, mobs(nearDead), msg -> { }, fixed(true));
         check("기절한 탱커: 장판으로 마지막 적이 쓰러지면 전투가 끝난다",
                 s20.getPhase() == BattleSession.Phase.OVER && s20.isVictory());
+
+        // --- 중독: 중독된 쪽이 행동을 마칠 때마다 피해 ---
+        List<PartyMember> poisonParty = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));
+        BattleSession s24 = new BattleSession(poisonParty, mobs(new Elite1()), msg -> { }, fixed(true));
+        s24.useSkill(s24.current().getSkills().get(0), null);    // 독화살 연사: 적이 하나라 3발 모두 같은 적, 중독 10 x 3
+        Monster poisoned = s24.getMonsters().get(0);
+        check("중독: 독화살 3발이 한 적에게 쌓인다 (효과 3개, 합계 30)", near2(poisoned.getEffects().total(StatusEffect.Type.POISON), 30));
+        s24.enemyStep();
+        check("중독: 적이 행동을 마치면 합계 30의 마법 피해 (방어도 10이 먼저 흡수, 체력 80 -> 60)",
+                poisoned.getHealth() == 60 && poisoned.getArmor() == 0);
+        check("중독: 체력 변화가 전투 기록에 남는다", s24.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.HEALTH_CHANGED
+                && x.getTarget().equals("정예몹1") && x.getFrom() == 80 && x.getTo() == 60));
+
+        // --- 추격의 덫 ---
+        List<PartyMember> trapParty = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));
+        Monster sturdy = new SturdyMob();
+        BattleSession s25 = new BattleSession(trapParty, mobs(sturdy), msg -> { }, fixed(true));
+        s25.useSkill(s25.current().getSkills().get(1), sturdy);
+        int armorBefore25 = s25.getAllies().get(1).getArmor();
+        s25.enemyStep();
+        check("추격의 덫: 공격하려던 적의 행동이 취소된다 (아군 피해 없음)", s25.getAllies().get(1).getArmor() == armorBefore25
+                && s25.getAllies().get(0).getHealthPoint() == 70);
+        check("추격의 덫: 적이 힘 40만큼 물리 피해를 입고 기절한다", sturdy.getHealth() == 160 && sturdy.getEffects().has(StatusEffect.Type.STUN));
+        check("추격의 덫: 표식은 사라진다", !sturdy.getEffects().has(StatusEffect.Type.TRAP));
+        check("추격의 덫: 기록에 '덫에 걸려 취소'가 남는다", s25.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.TURN_SKIPPED
+                && "TRAP".equals(x.getDetail())));
+
+        List<PartyMember> trapParty2 = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));
+        Monster charger = new Mob3();      // 첫 행동은 힘 모으기(공격이 아니다)
+        BattleSession s26 = new BattleSession(trapParty2, mobs(charger), msg -> { }, fixed(true));
+        s26.useSkill(s26.current().getSkills().get(1), charger);
+        s26.enemyStep();
+        check("추격의 덫: 공격하지 않으면 피해도 기절도 없이 표식만 사라진다",
+                !charger.getEffects().has(StatusEffect.Type.TRAP) && !charger.getEffects().has(StatusEffect.Type.STUN)
+                && charger.getHealth() == 40);
+
+        // --- 다락방 의사: 차례 시작 패시브, 물약 던지기 기본 공격, 폭포수 ---
+        List<PartyMember> docParty = new ArrayList<>(List.of(new PotionMage("다락방 의사"), new Paladin("성기사"), new Priest("수호자")));
+        PotionMage docs = (PotionMage) docParty.get(0);
+        Random damagePotion = new Random()
+        {
+            @Override
+            public boolean nextBoolean()
+            {
+                return true;
+            }
+
+            @Override
+            public double nextDouble()
+            {
+                return 0.99;
+            }
+
+            @Override
+            public int nextInt(int bound)
+            {
+                return 3 % bound;      // 모든 물약이 마법 피해 물약(해로운 물약 중에서는 첫 번째)
+            }
+        };
+        BattleSession s27 = new BattleSession(docParty, mobs(new Elite1()), msg -> { }, damagePotion);
+        check("실험용 물약: 전투 첫 차례가 시작될 때 물약이 만들어진다 (기록도 남는다)", docs.getPotions().size() == 1
+                && s27.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.PASSIVE_TRIGGERED && x.getActor().equals("다락방 의사")));
+        boolean wrongPotionSide = false;
+        try
+        {
+            s27.throwPotion(s27.getAllies().get(1));
+        }
+        catch (IllegalArgumentException ex2)
+        {
+            wrongPotionSide = true;
+        }
+        check("물약 던지기: 해로운 물약을 아군에게 던질 수는 없다", wrongPotionSide && docs.getPotions().size() == 1);
+        s27.throwPotion(s27.frontEnemy());
+        check("물약 던지기: 지능 150의 50%(75) 마법 피해 (방어도 10 흡수, 체력 80 -> 15)",
+                s27.getMonsters().get(0).getHealth() == 15 && docs.getPotions().isEmpty());
+        check("물약 던지기: 기록에 남고 차례가 넘어간다", s27.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.SKILL_USED
+                && x.getDetail().startsWith("물약 던지기")) && s27.getPhase() == BattleSession.Phase.ENEMY);
+        toPlayer(s27);
+        s27.skipTurn();     // 성기사
+        toPlayer(s27);
+        s27.skipTurn();     // 수호자
+        toPlayer(s27);
+        check("실험용 물약: 다음 라운드 차례가 오면 또 하나 만든다", s27.current() == docs && docs.getPotions().size() == 1);
+        boolean multiSingle = false;
+        try
+        {
+            s27.useSkill(docs.getSkills().get(2), s27.frontEnemy());
+        }
+        catch (IllegalArgumentException ex3)
+        {
+            multiSingle = true;
+        }
+        check("폭포수: 한 명만 고르는 방식으로는 쓸 수 없다", multiSingle);
+        check("폭포수: 물약마다 대상을 골라 한 번에 던진다 (마나 70)",
+                s27.useSkillMulti(docs.getSkills().get(2), new ArrayList<>(List.of(s27.frontEnemy()))) && docs.getPotions().isEmpty()
+                && docs.getMana() < docs.getMaxMana());
+
+        // --- 공허 아귀: 공격으로 적을 30% 이하로 만들면 힘 증가 ---
+        List<PartyMember> exParty = new ArrayList<>(List.of(new Executioner("공허 아귀"), new Paladin("성기사"), new Priest("수호자")));
+        BattleSession s28 = new BattleSession(exParty, mobs(new Mob2(), new Mob1()), msg -> { }, fixed(true));   // 다른 적이 남아 전투가 이어진다
+        s28.basicAttack();      // 힘 30이 체력 20의 적을 쓰러뜨린다 (남은 체력 0 <= 30%)
+        check("공포 감지: 기본 공격으로 적이 30% 이하가 되면 힘 +20과 기록", exParty.get(0).getStrength() == 50
+                && s28.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.PASSIVE_TRIGGERED
+                && x.getActor().equals("공허 아귀") && x.getValue() == 20));
 
         // --- 자신 대상 스킬: 광전사의 피의 방벽 ---
         BattleSession s18 = new BattleSession(new ArrayList<>(List.of(new Berserker("광전사"), new Paladin("팔라딘"), new Priest("사제"))),

@@ -212,8 +212,8 @@ public class GameWindow extends JFrame
                 + "● 일반, ◆ 정예, ★ 보스, ✚ 정비. 체력, 방어도, 마나는 다음 층으로 이어집니다.\n\n"
                 + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
                 + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (기본 공격은 맨 앞의 적만, Esc / 우클릭: 취소)\n"
-                + "팔라딘이 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
-                + "합동 공격: 아군이 공격하면 민첩 직업(기사)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
+                + "성기사가 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
+                + "합동 공격: 아군이 공격하면 민첩 직업(발키리 등)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
                 + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
                 + "전투가 끝나면 방어도와 마나가 가득 차고, 마나는 행동을 마칠 때마다 2씩 차오릅니다. 체력은 이어집니다.\n"
                 + "상태 확인: 캐릭터 위에 마우스 올리기\n"
@@ -222,7 +222,7 @@ public class GameWindow extends JFrame
     }
 
     /* 새 게임: 함께할 아군 3명을 고르고, 지도에서 길을 고르면 시작한다. 파티 선택을 취소하면 아무것도 바뀌지 않는다.
-       팔라딘이 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
+       성기사가 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
     private void newGame()
     {
         cancelTargeting();
@@ -364,7 +364,8 @@ public class GameWindow extends JFrame
                 break;
             }
             case TURN_SKIPPED:
-                scene.announce(e.getActor() + "  기절  —  행동하지 못한다", new Color(0x9A9A9A));
+                scene.announce("TRAP".equals(e.getDetail()) ? e.getActor() + "  덫에 걸림  —  공격이 취소된다"
+                        : e.getActor() + "  기절  —  행동하지 못한다", new Color(0x9A9A9A));
                 break;
             default:
                 break;
@@ -403,7 +404,7 @@ public class GameWindow extends JFrame
         scene.announce(text, GOLD);
     }
 
-    /* 전투를 시작하기 전에 팔라딘이 이번 전투에서 지킬 아군을 고른다. 창을 닫으면 첫 번째 아군을 지킨다. */
+    /* 전투를 시작하기 전에 성기사가 이번 전투에서 지킬 아군을 고른다. 창을 닫으면 첫 번째 아군을 지킨다. */
     private void chooseGuard()
     {
         Paladin paladin = null;
@@ -424,15 +425,15 @@ public class GameWindow extends JFrame
         }
         if (paladin == null || paladin.isDead() || allies.isEmpty())
         {
-            return;     // 팔라딘이 파티에 없거나 쓰러졌으면 지킬 아군을 고르지 않는다
+            return;     // 성기사가 파티에 없거나 쓰러졌으면 지킬 아군을 고르지 않는다
         }
         String[] names = allies.stream().map(PartyMember::getName).toArray(String[]::new);
         int pick = JOptionPane.showOptionDialog(this,
-                "이번 전투에서 팔라딘이 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 팔라딘이 대신 받습니다)",
-                "팔라딘 패시브", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+                "이번 전투에서 성기사가 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 성기사가 대신 받습니다)",
+                "성기사 패시브 (빛의 가호)", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
         PartyMember guarded = allies.get(Math.max(pick, 0));
         paladin.guard(guarded);
-        appendLog("팔라딘이 " + guarded.getName() + "을(를) 지킨다.");
+        appendLog("성기사가 " + guarded.getName() + "을(를) 지킨다.");
     }
 
     /* ---- 행동 처리 ---- */
@@ -461,8 +462,33 @@ public class GameWindow extends JFrame
 
     private void onSkill(Skill skill)
     {
+        List<Skill.Target> plan = skill.targetPlan(session.current());
+        if (plan != null)
+        {
+            collectTargets(skill, plan, new ArrayList<>());
+            return;
+        }
         aim(skill.getTarget(), skill.getName(),
                 target -> perform(() -> session.useSkill(skill, skill.needsTarget() ? target : null)));
+    }
+
+    /* 대상을 여러 번 고르는 스킬(폭포수): 물약마다 대상을 하나씩 고르고, 모두 골랐으면 쓴다 */
+    private void collectTargets(Skill skill, List<Skill.Target> plan, List<Combatant> picked)
+    {
+        int i = picked.size();
+        String note = skill.planLabel(session.current(), i);
+        aim(plan.get(i), skill.getName() + " " + (i + 1) + "/" + plan.size() + (note != null ? " · " + note : ""), target ->
+        {
+            picked.add(target);
+            if (picked.size() < plan.size())
+            {
+                collectTargets(skill, plan, picked);
+            }
+            else
+            {
+                perform(() -> session.useSkillMulti(skill, picked));
+            }
+        });
     }
 
     private void cancelTargeting()
@@ -603,9 +629,21 @@ public class GameWindow extends JFrame
         else
         {
             Combatant front = session.frontEnemy();
-            addButton(new SkillButton("공격", "-> " + (front != null ? front.getName() : "-"),
-                    new Color(0xB5322B), true, "선두 적을 공격한다 (힘만큼 피해)",
-                    () -> aim(Skill.Target.FRONT_ENEMY, "공격", target -> perform(session::basicAttack))));
+            PotionMage.Potion potion = m instanceof PotionMage ? ((PotionMage) m).nextPotion() : null;
+            if (potion != null)
+            {
+                // 다락방 의사의 기본 공격은 먼저 만든 물약을 던지는 것이다
+                addButton(new SkillButton("물약", potion.label(), new Color(0x4FA66B), true,
+                        "먼저 만든 물약(" + potion.label() + ")을 " + (potion.isHarmful() ? "적" : "아군") + "에게 던진다",
+                        () -> aim(potion.isHarmful() ? Skill.Target.ENEMY : Skill.Target.ALLY, "물약 던지기",
+                                target -> perform(() -> session.throwPotion(target)))));
+            }
+            else
+            {
+                addButton(new SkillButton("공격", "-> " + (front != null ? front.getName() : "-"),
+                        new Color(0xB5322B), true, "선두 적을 공격한다 (힘만큼 피해)",
+                        () -> aim(Skill.Target.FRONT_ENEMY, "공격", target -> perform(session::basicAttack))));
+            }
             for (Skill s : m.getSkills())
             {
                 String sub = "MP " + s.getManaCost() + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");
@@ -792,6 +830,11 @@ public class GameWindow extends JFrame
                 y += 19;
                 g.drawString("마나   " + p.getMana() + " / " + p.getMaxMana(), x, y);
                 y += 19;
+                if (p.getExtraStat() != null)
+                {
+                    g.drawString(p.getExtraStat(), x, y);
+                    y += 19;
+                }
                 g.drawString("힘 " + p.getStrength() + "   지능 " + p.getIntelligence(), x, y);
                 y += 19;
                 g.drawString("민첩 " + p.getAgility(), x, y);

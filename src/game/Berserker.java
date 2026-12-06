@@ -1,13 +1,14 @@
 package game;
 
-/* 속성 인간 힘 직업(광전사). 체력을 쓰는 근접 딜러.
-   패시브: 잃은 체력만큼 힘이 오른다. 스킬은 마나 대신 최대 체력의 일부를 소모한다.
+/* 인간 속성 힘 직업(버서커). 체력을 쓰는 근접 딜러.
+   패시브: 잃은 체력만큼 힘이 오른다(상한 없음). 스킬은 마나 대신 최대 체력의 일부를 소모한다.
    스킬 이름, 쿨타임, 피해와 방어도 수치는 정해지지 않아 임시로 둔 값이다. */
 public class Berserker extends PartyMember
 {
     public Berserker(String name)
     {
         super(name, 200, 0, 0, 10, 0, 5);
+        setPassive("고행자");
 
         addSkill(new Skill("광폭 일격", 0, 1, Skill.Target.ENEMY)
         {

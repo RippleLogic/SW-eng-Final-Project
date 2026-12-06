@@ -1,6 +1,6 @@
 package game;
 
-/* 속성 A 힘 직업(팔라딘). 방어도가 높고 아군을 지킨다. */
+/* 성 속성 힘 직업(성기사). 방어도가 높고 아군을 지킨다. */
 public class Paladin extends PartyMember
 {
     private PartyMember guarded = null;
@@ -8,8 +8,9 @@ public class Paladin extends PartyMember
     public Paladin(String name)
     {
         super(name, 10, 90, 100, 50, 10, 0);
+        setPassive("빛의 가호");
 
-        addSkill(new Skill("방패 강타", 20, 2, Skill.Target.ENEMY)
+        addSkill(new Skill("심판", 20, 2, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
@@ -28,7 +29,7 @@ public class Paladin extends PartyMember
             }
         });
 
-        addSkill(new Skill("탈진의 일갈", 40, 4, Skill.Target.ALL_ENEMIES)
+        addSkill(new Skill("신념의 파도", 40, 4, Skill.Target.ALL_ENEMIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)

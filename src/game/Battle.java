@@ -1,6 +1,7 @@
 package game;
 
 import java.util.List;
+import java.util.Random;
 
 /* 스킬이 아군과 적에 접근하기 위한 최소한의 전투 정보.
    리스트의 앞쪽이 전열이다. (턴 진행은 포함하지 않음) */
@@ -9,6 +10,7 @@ public class Battle
     private final List<PartyMember> allies;
     private final List<Combatant> enemies;
     private PassiveListener passiveListener = null;
+    private Random random = new Random();
 
     /* 패시브가 발동했음을 전투 기록(BattleSession)에 알리는 창구 */
     public interface PassiveListener
@@ -33,6 +35,17 @@ public class Battle
         {
             m.onBattleStart(this);
         }
+    }
+
+    /* 스킬과 패시브가 쓰는 난수. 전투 진행(BattleSession)이 자기 난수로 바꿔 넣는다. */
+    public Random getRandom()
+    {
+        return random;
+    }
+
+    public void setRandom(Random random)
+    {
+        this.random = random;
     }
 
     public void setPassiveListener(PassiveListener listener)

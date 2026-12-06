@@ -2,6 +2,7 @@ package game;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /* 속성 A 직업 3개 동작 확인. 실행: java game.JobTest (실패가 있으면 종료 코드 1) */
 public class JobTest
@@ -52,6 +53,21 @@ public class JobTest
     }
 
     static int failures = 0;
+
+    /* nextInt(bound)가 정해 준 값(bound로 나눈 나머지)을 차례로 돌려주는 난수. 다 쓰면 0 */
+    static Random picks(int... values)
+    {
+        return new Random()
+        {
+            private int next = 0;
+
+            @Override
+            public int nextInt(int bound)
+            {
+                return next < values.length ? values[next++] % bound : 0;
+            }
+        };
+    }
 
     static Paladin paladin;
     static Priest priest;
@@ -129,18 +145,30 @@ public class JobTest
         reset();
         battle.start();
         knight.setHealthPoint(5);
-        priest.getSkills().get(0).use(priest, battle, knight);
-        check("치유: 최대 체력 25%(12) + 사제 지능 40%(40) 회복, 최대 체력까지", knight.getHealthPoint() == 50);
+        paladin.setHealthPoint(1);
+        priest.getSkills().get(0).use(priest, battle, null);
+        check("치유의 기도: 아군 각각 최대 체력 20%(10) + 수호자 지능 30%(30) 회복 (5 -> 45)", knight.getHealthPoint() == 45);
+        check("치유의 기도: 아군 모두에게 적용, 최대 체력까지 (1 -> 10)", paladin.getHealthPoint() == 10);
+        check("치유의 기도: 쿨타임 3턴", priest.getSkills().get(0).getCooldownLeft() == 4);
+        knight.setHealthPoint(0);
+        priest.endBattle();
+        priest.getSkills().get(0).use(priest, battle, null);
+        check("치유의 기도: 쓰러진 아군은 되살리지 않는다", knight.getHealthPoint() == 0);
+        knight.setHealthPoint(50);
+        priest.endBattle();
+        priest.setMana(300);
+        priest.getSkills().get(0).use(priest, battle, null);
 
         knight.setMana(0);
+        priest.setMana(100);
         priest.getSkills().get(1).use(priest, battle, null);
-        check("마나의 기도: 본인 제외 아군 마나 최대 마나 30%(45) + 사제 지능 30%(30)",
-                knight.getMana() == 75 && priest.getMana() == 300 - 30 - 60);
+        check("마나의 기도: 아군 마나 최대 마나 30%(45) + 수호자 지능 20%(20)", knight.getMana() == 65);
+        check("마나의 기도: 수호자 본인도 포함 (100 - 60 + 90 + 20 = 150)", priest.getMana() == 150);
 
         priest.getSkills().get(2).use(priest, battle, null);
-        check("축복의 함성: 아군 피해량 +30%", knight.damageOf(100) == 130);
+        check("축복의 기도: 아군 피해량 +30%", knight.damageOf(100) == 130);
         knight.endTurn();
-        check("축복의 함성: 다음 행동 뒤 해제", knight.damageOf(100) == 100);
+        check("축복의 기도: 다음 행동 뒤 해제", knight.damageOf(100) == 100);
 
         reset();
         battle.start();
@@ -166,19 +194,19 @@ public class JobTest
 
         reset();
         battle.start();
-        knight.getSkills().get(1).use(knight, battle, e1); // 피해 70: 적1 방어도 10 -> 체력 60 감소, 방어도를 넘었으므로 적2도 70
-        check("관통 찌르기: 방어도를 넘으면 다음 적도 똑같은 피해(70)", e1.hp == 40 && e2.hp == 30);
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 90(힘 40 + 민첩 50): 적1 방어도 10 -> 체력 80 감소, 방어도를 넘었으므로 적2도 90
+        check("성스러운 창: 방어도를 넘으면 다음 적도 똑같은 피해(90)", e1.hp == 20 && e2.hp == 10);
 
         reset();
         battle.start();
         e1.armor = 100;
-        knight.getSkills().get(1).use(knight, battle, e1); // 피해 70이 방어도 100에 모두 흡수됨
-        check("관통 찌르기: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 30 && e2.hp == 100);
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 90이 방어도 100에 모두 흡수됨
+        check("성스러운 창: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 10 && e2.hp == 100);
 
         reset();
         battle.start();
         knight.getSkills().get(1).use(knight, battle, e2); // 뒤의 적을 고르면 그 적만 맞는다 (그 뒤에는 적이 없다)
-        check("관통 찌르기: 고른 적이 맞고 앞의 적은 피해 없음", e1.hp == 100 && e2.hp < 100);
+        check("성스러운 창: 고른 적이 맞고 앞의 적은 피해 없음", e1.hp == 100 && e2.hp < 100);
 
         reset();
         battle.start();
@@ -234,7 +262,7 @@ public class JobTest
                                 new PressureTank("d"), new Necromancer("e"), new Executioner("f") };
         int[][] stats = { { 200, 0, 0, 10, 0, 5 }, { 50, 40, 150, 0, 150, 30 }, { 70, 30, 100, 40, 20, 50 },
                           { 100, 50, 150, 10, 30, 0 }, { 70, 0, 300, 10, 150, 10 }, { 50, 30, 70, 30, 60, 60 } };
-        int[] skillCount = { 3, 0, 0, 3, 2, 0 };   // 포션 마법사, 덫사냥꾼, 처형인은 스킬을 아직 정하지 않았다
+        int[] skillCount = { 3, 3, 3, 3, 2, 0 };   // 공허 아귀는 스킬을 아직 정하지 않았고, 네크로는 2개만 있다
         for (int i = 0; i < fresh.length; i++)
         {
             PartyMember m = fresh[i];
@@ -244,8 +272,8 @@ public class JobTest
                     && m.getStrength() == st[3] && m.getIntelligence() == st[4] && m.getAgility() == st[5]);
             check("새 직업 " + m.getClass().getSimpleName() + ": 스킬 " + skillCount[i] + "개", m.getSkills().size() == skillCount[i]);
         }
-        check("덫사냥꾼 합동공격 확률 50%", near(fresh[2].getCombinedChance(), 0.5));
-        check("처형인 합동공격 확률 60%", near(fresh[5].getCombinedChance(), 0.6));
+        check("추격자 합동공격 확률 50%", near(fresh[2].getCombinedChance(), 0.5));
+        check("공허 아귀 합동공격 확률 60%", near(fresh[5].getCombinedChance(), 0.6));
         check("민첩 아닌 직업은 합동공격 확률 0", fresh[0].getCombinedChance() == 0);
 
         // --- 방어도: 물리 피해 25% 경감, 마법 피해는 경감 없음 ---
@@ -285,7 +313,7 @@ public class JobTest
         lowBz.setHealthPoint(20);
         check("사용 이유: 광전사 체력 부족", lowBz.getSkills().get(0).unusableReason(lowBz).contains("체력이 부족"));
         PressureTank emptyTk = new PressureTank("a6");
-        check("사용 이유: 압력솥 흡수량 없음", emptyTk.getSkills().get(0).unusableReason(emptyTk).contains("흡수한 체력이 없"));
+        check("사용 이유: 심연체 정신력 부족", emptyTk.getSkills().get(0).unusableReason(emptyTk).contains("정신력이 부족"));
         check("사용 이유: canUse와 일치", !emptyTk.getSkills().get(0).canUse(emptyTk) && emptyTk.getSkills().get(2).canUse(emptyTk));
 
         // --- 광전사 ---
@@ -337,29 +365,28 @@ public class JobTest
         tk.setHealthPoint(50);
         tk.onTurnEnd();
         check("압력솥 패시브: 앞의 적 1명에게 지능의 절반(15) 피해", a.hp == 985 && b.hp == 1000);
-        check("압력솥 패시브: 준 피해의 20%(3) 회복하고 흡수량에 쌓인다", tk.getHealthPoint() == 53 && tk.getAbsorbed() == 3);
+        check("압력솥 패시브: 준 피해의 20%(3) 회복하고 정신력에 쌓인다", tk.getHealthPoint() == 53 && tk.getSpirit() == 3);
         Skill expand = tk.getSkills().get(2);
-        check("장판 확장: 마나 100 소모, 범위 2", expand.use(tk, nb, null) && tk.getFieldRange() == 2 && tk.getMana() == 50);
+        check("공허 물결: 마나 100 소모, 범위 2", expand.use(tk, nb, null) && tk.getFieldRange() == 2 && tk.getMana() == 50);
         tk.onTurnEnd();
         check("압력솥 패시브: 범위 2면 적 2명에게 피해", a.hp == 970 && b.hp == 985);
-        check("압력솥 패시브: 두 명 합계 30의 20%(6) 회복", tk.getHealthPoint() == 59 && tk.getAbsorbed() == 9);
+        check("압력솥 패시브: 두 명 합계 30의 20%(6) 회복", tk.getHealthPoint() == 59 && tk.getSpirit() == 9);
         a.hp = 0;
         tk.onTurnEnd();
         check("압력솥 패시브: 쓰러진 적은 세지 않는다", b.hp == 970);
         a.hp = 1000;
         Skill refund = tk.getSkills().get(0);
         tk.setMana(100);
-        int absorbedBefore = tk.getAbsorbed();
+        check("심연체: 정신력이 능력치 밑에 숫자로 보인다", "정신력 12".equals(tk.getExtraStat()));
         refund.use(tk, nb, null);
-        check("마나 환원: 흡수한 체력만큼 마나 회복", tk.getMana() == 100 + absorbedBefore && tk.getAbsorbed() == 0);
-        check("마나 환원: 흡수한 체력이 없으면 사용 불가", !tk.getSkills().get(0).canUse(tk) && !tk.getSkills().get(1).canUse(tk));
+        check("정신력 흡수: 정신력 12의 30%(3)를 소모해 마나 3 회복", tk.getMana() == 103 && tk.getSpirit() == 9);
+        check("정신력 흡수: 쿨타임 중에는 사용 불가", !tk.getSkills().get(0).canUse(tk));
         tk.onTurnEnd();
         Skill boost = tk.getSkills().get(1);
-        int got = tk.getAbsorbed();
-        boost.use(tk, nb, null);
-        check("지능 압축: 흡수한 체력만큼 지능 증가", tk.getIntelligence() == 30 + got && tk.getAbsorbed() == 0);
+        check("정신력 압축: 정신력 15의 40%(6)를 소모해 지능 +6", boost.use(tk, nb, null) && tk.getIntelligence() == 36 && tk.getSpirit() == 9);
         tk.endBattle();
-        check("압력솥: 전투가 끝나면 범위와 흡수량 초기화", tk.getFieldRange() == 1 && tk.getAbsorbed() == 0);
+        check("심연체: 전투가 끝나면 범위와 정신력 초기화", tk.getFieldRange() == 1 && tk.getSpirit() == 0);
+        check("정신력이 없으면 정신력 스킬 사용 불가", !tk.getSkills().get(0).canUse(tk) && !tk.getSkills().get(1).canUse(tk));
         tk.setMana(150);
         expand.use(tk, nb, null);
         for (int i = 0; i < 4; i++)
@@ -368,13 +395,13 @@ public class JobTest
         }
         tk.setMana(150);
         expand.use(tk, nb, null);
-        check("장판 확장: 두 번 쓰면 범위 3", tk.getFieldRange() == 3);
+        check("공허 물결: 두 번 쓰면 범위 3", tk.getFieldRange() == 3);
         for (int i = 0; i < 4; i++)
         {
             tk.endTurn();
         }
         tk.setMana(150);
-        check("장판 확장: 범위 3이면 더 못 늘린다", !expand.canUse(tk));
+        check("공허 물결: 범위 3이면 더 못 늘린다", !expand.canUse(tk));
 
         // --- 네크로 ---
         tk.setHealthPoint(20);
@@ -385,6 +412,132 @@ public class JobTest
         check("마력 방출: 현재 마나 30%(75)를 피해로", a.hp == 925 && nc.getMana() == 175);
         nc.setMana(0);
         check("마력 방출: 마나가 없으면 사용 불가", !nc.getSkills().get(1).canUse(nc));
+
+        // --- 다락방 의사 ---
+        PotionMage dr = new PotionMage("의사");
+        Berserker friend = new Berserker("친구");
+        Dummy d1 = new Dummy("적1", 300, 0);
+        Dummy d2 = new Dummy("적2", 300, 0);
+        Battle db = new Battle(new ArrayList<>(List.of(dr, friend)), new ArrayList<>(List.of(d1, d2)));
+        db.setRandom(picks(0));
+        db.start();
+        check("실험용 물약: 차례가 오면 물약 1개를 만들어 보관", dr.getPotions().isEmpty() && "물약 0/5".equals(dr.getExtraStat()));
+        dr.onTurnStart();
+        check("실험용 물약: 무작위 물약 제조(여기서는 첫 번째 종류 = 회복)", dr.getPotions().equals(List.of(PotionMage.Potion.HEAL))
+                && "물약 1/5".equals(dr.getExtraStat()));
+        Skill bad = dr.getSkills().get(1);
+        check("맛없는 물: 해로운 물약 제조, 마나 50", bad.use(dr, db, null) && dr.getPotions().get(1) == PotionMage.Potion.DAMAGE && dr.getMana() == 100);
+        check("맛없는 물: 쿨타임 4턴", bad.getCooldownLeft() == 5);
+        Skill good = dr.getSkills().get(0);
+        check("맛있는 물: 이로운 물약 제조", good.use(dr, db, null) && dr.getPotions().get(2) == PotionMage.Potion.HEAL && dr.getMana() == 50);
+        friend.setHealthPoint(50);
+        dr.throwNext(friend);
+        check("물약 던지기: 먼저 만든 물약(회복) = 지능 150의 50%(75) 회복", friend.getHealthPoint() == 125
+                && dr.getPotions().size() == 2 && dr.nextPotion() == PotionMage.Potion.DAMAGE);
+        dr.throwNext(d1);
+        check("물약 던지기: 마법 피해 75", d1.hp == 225 && dr.getPotions().size() == 1);
+
+        PotionMage dr2 = new PotionMage("의사2");
+        Berserker friend2 = new Berserker("친구2");
+        Dummy e1b = new Dummy("적1", 300, 0);
+        Dummy e2b = new Dummy("적2", 300, 0);
+        Battle db2 = new Battle(new ArrayList<>(List.of(dr2, friend2)), new ArrayList<>(List.of(e1b, e2b)));
+        db2.setRandom(picks(4, 0, 6, 3));   // 기절, 회복, 중독, 마법 피해
+        db2.start();
+        Skill waterfall = dr2.getSkills().get(2);
+        check("폭포수: 물약이 없으면 사용 불가", waterfall.unusableReason(dr2).contains("물약이 없"));
+        for (int i = 0; i < 4; i++)
+        {
+            dr2.onTurnStart();
+        }
+        friend2.setHealthPoint(50);
+        List<Skill.Target> plan = waterfall.targetPlan(dr2);
+        check("폭포수: 물약마다 대상 종류(해로운 건 적, 이로운 건 아군)와 설명",
+                plan.equals(List.of(Skill.Target.ENEMY, Skill.Target.ALLY, Skill.Target.ENEMY, Skill.Target.ENEMY))
+                && "회복 물약".equals(waterfall.planLabel(dr2, 1)));
+        check("폭포수: 모든 물약을 고른 대상에게 던진다, 마나 70",
+                waterfall.useMulti(dr2, db2, new ArrayList<>(List.of(e1b, friend2, e2b, e1b))) && dr2.getMana() == 80 && dr2.getPotions().isEmpty());
+        check("폭포수: 기절은 턴 수 2배(1 -> 2)", e1b.getEffects().has(StatusEffect.Type.STUN)
+                && e1b.getEffects().getAll().get(0).getTurnsLeft() == 2);
+        check("폭포수: 회복량 1.5배 (75 -> 112)", friend2.getHealthPoint() == 162);
+        check("폭포수: 중독은 피해 1.5배(112), 턴 2배(2)", near(e2b.getEffects().total(StatusEffect.Type.POISON), 112)
+                && e2b.getEffects().getAll().get(0).getTurnsLeft() == 2);
+        check("폭포수: 마법 피해 1.5배 (112)", e1b.hp == 188);
+
+        PotionMage dr3 = new PotionMage("의사3");
+        Berserker friend3 = new Berserker("친구3");
+        Dummy e1c = new Dummy("적1", 300, 0);
+        Battle db3 = new Battle(new ArrayList<>(List.of(dr3, friend3)), new ArrayList<>(List.of(e1c)));
+        db3.setRandom(picks(2, 1, 5));      // 공격력 강화, 디버프 제거, 공격력 감소
+        db3.start();
+        for (int i = 0; i < 3; i++)
+        {
+            dr3.onTurnStart();
+        }
+        friend3.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        dr3.throwNext(friend3);
+        check("공격력 강화 물약: 대상의 피해 +30%, 1턴", friend3.damageOf(100) == 130 && friend3.getEffects().getAll().size() == 2);
+        dr3.throwNext(friend3);
+        check("디버프 제거 물약: 기절은 없애고 이로운 효과는 남긴다", !friend3.isStunned() && friend3.damageOf(100) == 130);
+        dr3.throwNext(e1c);
+        check("공격력 감소 물약: 적의 공격력 -30%, 1턴", near(e1c.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.3));
+        dr3.endBattle();
+        for (int i = 0; i < 6; i++)
+        {
+            dr3.onTurnStart();
+        }
+        check("물약은 최대 5개까지 보관, 전투가 끝나도 그대로", dr3.getPotions().size() == 5);
+        dr3.endBattle();
+        check("물약: 전투가 끝나도 들고 있는다", dr3.getPotions().size() == 5);
+        check("맛있는 물, 맛없는 물: 5개면 만들 수 없다 (이유 안내)",
+                dr3.getSkills().get(0).unusableReason(dr3).contains("가득") && dr3.getSkills().get(1).unusableReason(dr3).contains("가득"));
+
+        // --- 추격자 ---
+        TrapHunter th = new TrapHunter("추격자");
+        Berserker thFriend = new Berserker("친구4");
+        Dummy t1 = new Dummy("적1", 300, 0);
+        Dummy t2 = new Dummy("적2", 300, 0);
+        Dummy t3 = new Dummy("적3", 300, 0);
+        Battle tb = new Battle(new ArrayList<>(List.of(th, thFriend)), new ArrayList<>(List.of(t1, t2, t3)));
+        tb.setRandom(picks(0, 1, 0));
+        tb.start();
+        check("독화살 연사: 마나 30, 쿨타임 2", th.getSkills().get(0).use(th, tb, null) && th.getMana() == 70);
+        check("독화살 연사: 무작위 적에게 3발, 각각 중독(지능 20의 50% = 10), 2턴",
+                near(t1.getEffects().total(StatusEffect.Type.POISON), 20) && near(t2.getEffects().total(StatusEffect.Type.POISON), 10)
+                && t3.getEffects().getAll().isEmpty() && t2.getEffects().getAll().get(0).getTurnsLeft() == 2);
+        check("약점 포착: 디버프 없는 적은 피해 그대로(40)", th.damageOn(t3, th.getStrength()) == 40);
+        check("약점 포착: 디버프(중독)에 걸린 적은 피해 +15% (46)", th.damageOn(t2, th.getStrength()) == 46);
+        t3.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        check("약점 포착: 기절도 디버프다", th.damageOn(t3, th.getStrength()) == 46);
+        Dummy t4 = new Dummy("적4", 300, 0);
+        Skill trap = th.getSkills().get(1);
+        check("추격의 덫: 마나 40, 대상에게 표식(피해 = 힘 40)",
+                trap.use(th, tb, t4) && th.getMana() == 30 && near(t4.getEffects().total(StatusEffect.Type.TRAP), 40));
+        check("전술적 후퇴: 마나 30, 공격력 -40%를 2턴",
+                th.getSkills().get(2).use(th, tb, t4) && th.getMana() == 0
+                && near(t4.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.4));
+
+        // --- 공허 아귀 ---
+        Executioner ex = new Executioner("공허 아귀");
+        Battle eb = new Battle(new ArrayList<>(List.of(ex)), new ArrayList<>(List.of(new Dummy("적", 100, 0))));
+        eb.start();
+        BattleSessionTest.Mob3 armoredFoe = new BattleSessionTest.Mob3();      // 체력 40, 방어도 15 (합계 55)
+        check("공포 감지: 처음 힘은 30", ex.getStrength() == 30);
+        armoredFoe.takeDamage(30);                                          // 25% 줄어 22: 방어도 15가 막고 체력 7이 줄어 남은 33
+        ex.onDamageDealt(armoredFoe);
+        int remain = armoredFoe.getHealth() + armoredFoe.getArmor();
+        check("공포 감지: 남은 체력+방어도(" + remain + ")가 합계 55의 30%(16.5)를 넘으면 힘이 오르지 않는다", remain > 16 && ex.getStrength() == 30);
+        armoredFoe.takeDamage(1000);
+        ex.onDamageDealt(armoredFoe);
+        check("공포 감지: 30% 이하로 떨어지면 힘 +20", ex.getStrength() == 50);
+        ex.onDamageDealt(armoredFoe);
+        check("공포 감지: 같은 적으로는 한 번만", ex.getStrength() == 50);
+        BattleSessionTest.Mob2 second = new BattleSessionTest.Mob2();      // 체력 20, 방어도 0
+        second.takeDamage(14);                                              // 남은 6 = 30%
+        ex.onDamageDealt(second);
+        check("공포 감지: 정확히 30%도 해당, 적마다 쌓인다 (+20 더)", ex.getStrength() == 70);
+        ex.endBattle();
+        check("공포 감지: 전투가 끝나면 사라진다", ex.getStrength() == 30);
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

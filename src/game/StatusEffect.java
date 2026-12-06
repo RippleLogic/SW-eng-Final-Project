@@ -10,7 +10,9 @@ public class StatusEffect
         ATTACK_NULLIFY,   // 다음 공격 1회 무효 (consume으로 소모)
         INTELLIGENCE_UP,  // 지능 증가
         DAMAGE_UP,        // 주는 피해 증가
-        SKILL_BOOST       // 스킬 피해량·회복량 증가
+        SKILL_BOOST,      // 스킬 피해량·회복량 증가
+        POISON,           // 중독: value = 대상이 행동을 마칠 때마다 받는 마법 피해량 (비율이 아니다)
+        TRAP              // 덫 표식: 이 적이 공격하려 하면 행동이 취소되고 value만큼 물리 피해를 받고 기절한다
     }
 
     private final Type type;
@@ -49,6 +51,8 @@ public class StatusEffect
             case STUN:            text = "기절"; break;
             case ATTACK_DOWN:     text = "공격 -" + pct + "%"; break;
             case ATTACK_NULLIFY:  text = "공격 무효"; break;
+            case POISON:          text = "중독 " + (int) value; break;
+            case TRAP:            text = "덫 표식"; break;
             case INTELLIGENCE_UP: text = "지능 +" + pct + "%"; break;
             case DAMAGE_UP:       text = "피해 +" + pct + "%"; break;
             default:              text = "스킬 강화 +" + pct + "%"; break;
@@ -58,7 +62,8 @@ public class StatusEffect
 
     public boolean isDebuff()
     {
-        return type == Type.STUN || type == Type.ATTACK_DOWN || type == Type.ATTACK_NULLIFY;
+        return type == Type.STUN || type == Type.ATTACK_DOWN || type == Type.ATTACK_NULLIFY
+                || type == Type.POISON || type == Type.TRAP;
     }
 
     void tick()

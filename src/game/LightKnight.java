@@ -1,11 +1,12 @@
 package game;
 
-/* 속성 A 민첩 직업(경장갑 기사). 합동공격과 방어도 공유를 맡는다. */
+/* 성 속성 민첩 직업(발키리). 합동공격과 방어도 공유를 맡는다. */
 public class LightKnight extends PartyMember
 {
     public LightKnight(String name)
     {
-        super(name, 50, 20, 150, 20, 70, 50);
+        super(name, 50, 20, 150, 40, 70, 50);
+        setPassive("사기 충전");
 
         addSkill(new Skill("실명 일격", 30, 3, Skill.Target.ENEMY)
         {
@@ -16,7 +17,7 @@ public class LightKnight extends PartyMember
             }
         });
 
-        addSkill(new Skill("관통 찌르기", 40, 2, Skill.Target.ENEMY)
+        addSkill(new Skill("성스러운 창", 40, 2, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
