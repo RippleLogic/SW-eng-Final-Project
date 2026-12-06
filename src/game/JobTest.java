@@ -262,13 +262,13 @@ public class JobTest
         PartyMember thin2 = new LightKnight("a3");
         thin2.takeMagicDamage(40);
         check("방어도: 마법 피해는 방어도가 먼저 흡수하되 줄지 않는다 (체력 50 -> 30)", thin2.getHealthPoint() == 30);
-        Monster armoredMob = new NormalMob3();   // 체력 40, 방어도 15
+        Monster armoredMob = new BattleSessionTest.Mob3();   // 체력 40, 방어도 15
         armoredMob.takeDamage(20);
         check("방어도: 적도 물리 피해 25% 경감 (20 -> 15, 방어도만 소모)", armoredMob.getArmor() == 0 && armoredMob.getHealth() == 40);
-        Monster armoredMob2 = new NormalMob3();
+        Monster armoredMob2 = new BattleSessionTest.Mob3();
         armoredMob2.takeMagicDamage(20);
         check("방어도: 적에게 마법 피해는 줄지 않는다 (방어도 15 소모, 체력 5 감소)", armoredMob2.getArmor() == 0 && armoredMob2.getHealth() == 35);
-        Monster bareMob = new NormalMob1();
+        Monster bareMob = new BattleSessionTest.Mob1();
         bareMob.takeDamage(10);
         check("방어도가 없는 적은 물리 피해를 줄이지 않는다", bareMob.getHealth() == 20);
 

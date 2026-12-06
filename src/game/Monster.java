@@ -23,19 +23,24 @@ public abstract class Monster extends GameCharacter implements Combatant
         CHARGE,           // 힘 모으기 (다음에 강타)
         SUMMON,           // 소환
         HEAL,             // 몬스터 회복
+        AIM,              // 저격 조준 (기절시키면 끊긴다)
+        SNIPE,            // 체력이 가장 낮은 파티원에게 강한 일격
+        BUFF,             // 아군 몬스터 강화
+        DEBUFF,           // 파티 약화
         UNKNOWN;
 
         public boolean isAttack()
         {
-            return this == ATTACK || this == ATTACK_WEAKEST || this == HEAVY_ATTACK;
+            return this == ATTACK || this == ATTACK_WEAKEST || this == HEAVY_ATTACK || this == SNIPE;
         }
     }
 
     private final Grade grade;
     private final int maxHealth;
-    private final int maxArmor;
-    private final int attack;
+    private int maxArmor;
+    private int attack;
     private int armor;
+    private Monster protector = null;   // 나 대신 피해를 받아 주는 아군 몬스터
 
     private final Effects effects = new Effects();
 
@@ -78,6 +83,14 @@ public abstract class Monster extends GameCharacter implements Combatant
                 return "소환";
             case HEAL:
                 return "아군 회복";
+            case AIM:
+                return "저격 조준";
+            case SNIPE:
+                return "저격 " + intentDamage();
+            case BUFF:
+                return "아군 강화";
+            case DEBUFF:
+                return "파티 약화";
             default:
                 return "?";
         }
@@ -91,7 +104,8 @@ public abstract class Monster extends GameCharacter implements Combatant
         {
             return 0;
         }
-        return damageOf(type == Intent.HEAVY_ATTACK ? (int) (attack * heavyMultiplier()) : attack);
+        boolean heavy = type == Intent.HEAVY_ATTACK || type == Intent.SNIPE;
+        return damageOf(heavy ? (int) (attack * heavyMultiplier()) : attack);
     }
 
     /* 강타의 공격력 배율 */
@@ -109,6 +123,7 @@ public abstract class Monster extends GameCharacter implements Combatant
             case HEAVY_ATTACK:
                 return front(allies);
             case ATTACK_WEAKEST:
+            case SNIPE:
                 return weakest(allies);
             default:
                 return null;
@@ -196,10 +211,15 @@ public abstract class Monster extends GameCharacter implements Combatant
 
     /* ---- 피해 ---- */
 
-    /* 방어도가 남아 있으면 물리 피해가 25% 줄고(버림), 방어도가 먼저 피해를 흡수하고 남은 피해가 체력에 들어간다 */
+    /* 방어도가 남아 있으면 물리 피해가 25% 줄고(버림), 방어도가 먼저 피해를 흡수하고 남은 피해가 체력에 들어간다.
+       나를 지켜 주는 몬스터가 살아 있으면 피해는 그쪽이 대신 받는다. */
     @Override
     public int takeDamage(int amount)
     {
+        if (hasGuardian())
+        {
+            return protector.takeDamage(amount);
+        }
         return receive(armor > 0 ? amount * 3 / 4 : amount);
     }
 
@@ -207,11 +227,24 @@ public abstract class Monster extends GameCharacter implements Combatant
     @Override
     public int takeMagicDamage(int amount)
     {
+        if (hasGuardian())
+        {
+            return protector.takeMagicDamage(amount);
+        }
         return receive(amount);
+    }
+
+    private boolean hasGuardian()
+    {
+        return protector != null && !protector.isDead();
     }
 
     private int receive(int amount)
     {
+        if (amount > 0)
+        {
+            onHit(amount);
+        }
         int absorbed = Math.min(armor, amount);
         armor -= absorbed;
         int overflow = amount - absorbed;
@@ -220,6 +253,30 @@ public abstract class Monster extends GameCharacter implements Combatant
             setHealthPoint(Math.max(0, getHealthPoint() - overflow));
         }
         return overflow;
+    }
+
+    /* 직접 피격당했을 때 호출 (대신 맞아 주는 경우는 호출되지 않는다). 피격에 반응하는 몬스터가 오버라이딩한다. */
+    protected void onHit(int amount)
+    {
+    }
+
+    /* guardian이 이 몬스터 대신 피해를 받는다 */
+    void setProtector(Monster guardian)
+    {
+        this.protector = guardian == this ? null : guardian;
+    }
+
+    /* 방어도를 늘린다 (최대치를 넘어도 된다) */
+    public void gainArmor(int amount)
+    {
+        armor += amount;
+        maxArmor = Math.max(maxArmor, armor);
+    }
+
+    /* 공격력을 영구히 늘린다 */
+    protected void raiseAttack(int amount)
+    {
+        attack += amount;
     }
 
     /* 최대 체력까지만 회복한다 */

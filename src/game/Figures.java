@@ -5,13 +5,20 @@ import java.awt.Color;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import javax.imageio.ImageIO;
 
-/* 캐릭터 그림. 이미지 파일 없이 도형으로 그린다.
+/* 캐릭터 그림. 아군은 도형으로 그리고, 일반 몬스터는 이미지가 있으면 이미지를, 없으면 도형을 쓴다.
    좌표계: 발 중앙이 (0,0), 위쪽이 -y, 오른쪽을 바라본다. (적은 호출하는 쪽에서 좌우 반전) */
 final class Figures
 {
@@ -38,13 +45,26 @@ final class Figures
         {
             return 180;
         }
-        switch (u.getName())
+        if (u instanceof NormalMob)
         {
-            case "슬라임": case "일반몹2": return 70;
-            case "고블린": case "일반몹1": return 130;
-            case "오크":   case "일반몹3": return 215;
-            default:       return 170;
+            NormalMob mob = (NormalMob) u;
+            if (imageOf(mob) != null)
+            {
+                return mob.getKind().figureHeight();
+            }
+            // 이미지가 없으면 역할군별로 기존 도형 그림을 쓴다
+            switch (mob.getRole())
+            {
+                case TANK:  return 215;
+                case MELEE: return 130;
+                default:    return 170;
+            }
         }
+        if (u instanceof EliteMob && imageOf(u) != null)
+        {
+            return ((EliteMob) u).getKind().figureHeight();
+        }
+        return 170;
     }
 
     static void draw(Graphics2D g, Combatant u, long t)
@@ -66,16 +86,141 @@ final class Figures
         {
             adventurer(g, u);
         }
-        else
+        else if (u instanceof NormalMob)
         {
-            switch (u.getName())
+            NormalMob mob = (NormalMob) u;
+            BufferedImage image = imageOf(mob);
+            if (image != null)
             {
-                case "슬라임": case "일반몹2": slime(g, t); break;
-                case "고블린": case "일반몹1": goblin(g); break;
-                case "오크":   case "일반몹3": orc(g); break;
-                default:       generic(g);
+                picture(g, fileOf(mob), image, mob.getKind().figureHeight());
+                return;
+            }
+            switch (mob.getRole())
+            {
+                case TANK:    orc(g); break;
+                case MELEE:   goblin(g); break;
+                default:      generic(g);
             }
         }
+        else if (u instanceof EliteMob)
+        {
+            EliteMob elite = (EliteMob) u;
+            BufferedImage image = imageOf(elite);
+            if (image != null)
+            {
+                picture(g, fileOf(elite), image, elite.getKind().figureHeight());
+            }
+            else
+            {
+                generic(g);
+            }
+        }
+        else
+        {
+            generic(g);
+        }
+    }
+
+    /* ---- 이미지 몬스터: assets/monsters/<종류 이름>.png. 없으면 도형 그림을 쓴다 ---- */
+
+    private static final File IMAGE_DIR = new File("assets/monsters");
+    private static final Map<String, BufferedImage> IMAGES = new HashMap<>();   // 파일 이름 -> 원본 이미지
+    private static final Map<String, BufferedImage> SCALED = new HashMap<>();   // 화면 크기에 맞게 미리 줄여 둔 그림
+    private static final int SCALED_LIMIT = 64;                                 // 창 크기를 계속 바꿔도 캐시가 무한히 늘지 않게
+
+    static
+    {
+        // 첫 장면에서 파일을 읽느라 멈추지 않도록 시작할 때 한꺼번에 읽는다
+        java.util.List<String> files = new java.util.ArrayList<>();
+        for (NormalMob.Kind kind : NormalMob.Kind.values())
+        {
+            files.add(kind.imageFile());
+        }
+        for (EliteMob.Kind kind : EliteMob.Kind.values())
+        {
+            files.add(kind.imageFile());
+        }
+        for (String file : files)
+        {
+            try
+            {
+                BufferedImage image = ImageIO.read(new File(IMAGE_DIR, file));
+                if (image != null)
+                {
+                    IMAGES.put(file, image);
+                }
+            }
+            catch (IOException e)
+            {
+                // 파일이 없으면 도형 그림을 쓴다
+            }
+        }
+    }
+
+    /* 이 몬스터의 이미지. 없거나 이미지를 쓰지 않는 대상이면 null */
+    private static BufferedImage imageOf(Combatant u)
+    {
+        String file = fileOf(u);
+        return file == null ? null : IMAGES.get(file);
+    }
+
+    private static String fileOf(Combatant u)
+    {
+        if (u instanceof NormalMob)
+        {
+            return ((NormalMob) u).getKind().imageFile();
+        }
+        if (u instanceof EliteMob)
+        {
+            return ((EliteMob) u).getKind().imageFile();
+        }
+        return null;
+    }
+
+    /* 발 중앙이 (0,0)이 되게 키가 height인 이미지를 그린다. 이미지는 오른쪽을 본다.
+       원본을 매 프레임 줄이면 느리므로, 지금 화면에서 차지하는 크기로 한 번만 줄여 두고 그걸 쓴다. */
+    private static void picture(Graphics2D g, String file, BufferedImage image, int height)
+    {
+        int width = Math.round(image.getWidth() * height / (float) image.getHeight());
+        double scale = Math.sqrt(Math.abs(g.getTransform().getDeterminant()));   // 뒤집기·회전과 상관없는 확대 비율
+        int pixels = (int) Math.ceil(height * scale / 8) * 8;                     // 8픽셀 단위로 묶어 캐시를 재사용
+        BufferedImage source = pixels >= image.getHeight() ? image : scaled(file, image, pixels);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(source, -width / 2, -height, width, height, null);
+    }
+
+    private static BufferedImage scaled(String file, BufferedImage image, int pixels)
+    {
+        String key = file + ":" + pixels;
+        BufferedImage cached = SCALED.get(key);
+        if (cached != null)
+        {
+            return cached;
+        }
+        if (SCALED.size() >= SCALED_LIMIT)
+        {
+            SCALED.clear();
+        }
+        // 한 번에 크게 줄이면 거칠어지므로 절반씩 줄이다가 마지막에 목표 크기로 맞춘다
+        BufferedImage current = image;
+        while (current.getHeight() / 2 >= pixels)
+        {
+            current = resize(current, current.getWidth() / 2, current.getHeight() / 2);
+        }
+        int width = Math.max(1, Math.round(image.getWidth() * pixels / (float) image.getHeight()));
+        current = resize(current, width, pixels);
+        SCALED.put(key, current);
+        return current;
+    }
+
+    private static BufferedImage resize(BufferedImage image, int width, int height)
+    {
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(image, 0, 0, width, height, null);
+        g.dispose();
+        return out;
     }
 
     /* ---- 아군 ---- */

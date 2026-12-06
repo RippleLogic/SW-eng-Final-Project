@@ -114,19 +114,204 @@ public class BattleSessionTest
         return -1;
     }
 
+
+    /* ---- 옛 일반·정예 몬스터를 그대로 옮긴 테스트 전용 몬스터 (전투 규칙을 정확한 수치로 확인하려고 쓴다) ---- */
+
+    static class Mob1 extends Monster
+    {
+        public Mob1()
+        {
+            super("일반몹1", Grade.NORMAL, 30, 0, 10);
+        }
+
+        @Override
+        public Intent intentType()
+        {
+            return Intent.ATTACK;
+        }
+
+        @Override
+        protected void performAction(Battle battle)
+        {
+            strike(frontAlly(battle), 1.0);
+        }
+    }
+
+    static class Mob2 extends Monster
+    {
+        public Mob2()
+        {
+            super("일반몹2", Grade.NORMAL, 20, 0, 7);
+        }
+
+        @Override
+        public Intent intentType()
+        {
+            return Intent.ATTACK_WEAKEST;
+        }
+
+        @Override
+        protected void performAction(Battle battle)
+        {
+            strike(weakestAlly(battle), 1.0);
+        }
+    }
+
+    static class Mob3 extends Monster
+    {
+        private boolean charging = false;
+
+        public Mob3()
+        {
+            super("일반몹3", Grade.NORMAL, 40, 15, 8);
+        }
+
+        @Override
+        public Intent intentType()
+        {
+            return charging ? Intent.HEAVY_ATTACK : Intent.CHARGE;
+        }
+
+        @Override
+        protected void performAction(Battle battle)
+        {
+            if (!charging)
+            {
+                charging = true;
+                return;
+            }
+            charging = false;
+            strike(frontAlly(battle), heavyMultiplier());
+        }
+    }
+
+    static class Elite1 extends Monster
+    {
+        private static final int MAX_ENEMIES = 4;       // 소환 후 살아 있는 적 수의 상한
+        private static final double HEAL_RATE = 0.2;    // 아군 몬스터 최대 체력 대비 회복 비율
+        private static final double SMASH_MULTIPLIER = 2.5;
+
+        private int turn = 0;
+        private Battle current = null;                  // 예고에서 소환할 자리가 있는지 확인할 때 사용
+
+        public Elite1()
+        {
+            super("정예몹1", Grade.ELITE, 80, 10, 12);
+        }
+
+        /* 충전을 마쳐서 다음 행동이 강타인지 (화면에서 예고를 표시할 때 사용) */
+        public boolean isCharging()
+        {
+            return turn == 3;
+        }
+
+        @Override
+        public void onBattleStart(Battle battle)
+        {
+            current = battle;
+        }
+
+        @Override
+        public Intent intentType()
+        {
+            switch (turn)
+            {
+                case 0:
+                    return isFull(current) ? Intent.ATTACK : Intent.SUMMON;
+                case 1:
+                    return Intent.HEAL;
+                case 2:
+                    return Intent.CHARGE;
+                default:
+                    return Intent.HEAVY_ATTACK;
+            }
+        }
+
+        @Override
+        protected double heavyMultiplier()
+        {
+            return SMASH_MULTIPLIER;
+        }
+
+        @Override
+        protected void performAction(Battle battle)
+        {
+            int phase = turn;
+            turn = (turn + 1) % 4;
+
+            switch (phase)
+            {
+                case 0:
+                    summon(battle);
+                    break;
+                case 1:
+                    healAllies(battle);
+                    break;
+                case 2:
+                    break;  // 충전: 이번 턴은 행동하지 않고 다음 턴 강타를 준비한다
+                default:
+                    strike(frontAlly(battle), SMASH_MULTIPLIER);
+                    break;
+            }
+        }
+
+        /* 일반몹1을 소환한다. 자리가 없으면 소환 대신 일반 공격을 한다. */
+        private void summon(Battle battle)
+        {
+            if (isFull(battle))
+            {
+                strike(frontAlly(battle), 1.0);
+                return;
+            }
+            battle.addEnemy(new Mob1());
+        }
+
+        /* 자신을 포함한 살아 있는 아군 몬스터의 체력을 회복시킨다 */
+        private void healAllies(Battle battle)
+        {
+            for (Combatant c : battle.getEnemies())
+            {
+                if (c instanceof Monster && !c.isDead())
+                {
+                    Monster m = (Monster) c;
+                    m.heal((int) (m.getMaxHealth() * HEAL_RATE));
+                }
+            }
+        }
+
+        /* 살아 있는 적이 상한에 닿아 더 소환할 수 없는가. 전투를 아직 모르면 아니라고 본다. */
+        private boolean isFull(Battle battle)
+        {
+            return battle != null && aliveEnemies(battle) >= MAX_ENEMIES;
+        }
+
+        private int aliveEnemies(Battle battle)
+        {
+            int count = 0;
+            for (Combatant c : battle.getEnemies())
+            {
+                if (!c.isDead())
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+    }
+
     public static void main(String[] args)
     {
         // --- 행동 순서 ---
         List<PartyMember> a = party();
-        List<Monster> e = mobs(new NormalMob1(), new NormalMob2(), new NormalMob3());
+        List<Monster> e = mobs(new Mob1(), new Mob2(), new Mob3());
         check("순서: 아군 선공 A1-B1-B2-A2-A3-B3",
                 names(BattleSession.actionOrder(a, e)).equals("팔라딘 일반몹1 일반몹2 사제 기사 일반몹3"));
         check("순서: 적 선공 B1-A1-A2-B2-B3-A3",
                 names(BattleSession.actionOrder(e, a)).equals("일반몹1 팔라딘 사제 일반몹2 일반몹3 기사"));
         check("순서: 3대1이어도 모두 한 번씩",
                 BattleSession.actionOrder(a, e.subList(0, 1)).size() == 4);
-        check("순서: 3대4(소환 후)도 모두 한 번씩", BattleSession.actionOrder(a, mobs(new NormalMob1(),
-                new NormalMob1(), new NormalMob1(), new NormalMob1())).size() == 7);
+        check("순서: 3대4(소환 후)도 모두 한 번씩", BattleSession.actionOrder(a, mobs(new Mob1(),
+                new Mob1(), new Mob1(), new Mob1())).size() == 7);
 
         // --- 선공이 라운드마다 무작위 ---
         boolean sawPlayerFirst = false;
@@ -134,7 +319,7 @@ public class BattleSessionTest
         Random shared = new Random(42); // 작은 시드는 첫 난수가 비슷해서 하나를 계속 쓴다
         for (int i = 0; i < 20; i++)
         {
-            BattleSession s = new BattleSession(party(), mobs(new NormalMob1(), new NormalMob2(), new NormalMob3()),
+            BattleSession s = new BattleSession(party(), mobs(new Mob1(), new Mob2(), new Mob3()),
                     msg -> { }, shared);
             if (s.getPhase() == BattleSession.Phase.PLAYER)
             {
@@ -149,7 +334,7 @@ public class BattleSessionTest
         check("선공: 적 선공이 나온다", sawEnemyFirst);
 
         // --- 아군 선공이면 A1 행동 뒤 적 2마리가 연속으로 행동한다 ---
-        BattleSession s1 = session(mobs(new NormalMob1(), new NormalMob2(), new NormalMob3()), true);
+        BattleSession s1 = session(mobs(new Mob1(), new Mob2(), new Mob3()), true);
         s1.skipTurn();
         check("진행: A1 다음은 적 차례", s1.getPhase() == BattleSession.Phase.ENEMY);
         check("진행: 적 첫 행동 뒤에도 적 차례가 이어진다(B1-B2)", s1.enemyStep());
@@ -158,7 +343,7 @@ public class BattleSessionTest
         check("진행: 지금 차례는 사제", s1.current().getName().equals("사제"));
 
         // --- 몬스터 행동: 일반몹1은 전열(팔라딘)을 공격 ---
-        Monster m1 = new NormalMob1();
+        Monster m1 = new Mob1();
         BattleSession s2 = session(mobs(m1), false);
         PartyMember front = s2.getAllies().get(0);
         int armorBefore = front.getArmor();
@@ -167,13 +352,13 @@ public class BattleSessionTest
         check("몬스터: 다음 행동 예고가 나온다", m1.intent().equals("공격 10"));
 
         // --- 소환 ---
-        Monster elite = new EliteMob1();
+        Monster elite = new Elite1();
         BattleSession s3 = session(mobs(elite), true);
         playToEnd(s3);
         check("소환: 정예 전투에서 몬스터가 늘어난다", s3.getMonsters().size() > 1);
 
         // --- 합동공격: 아군이 기본 공격을 하면 민첩 아군(기사, 민첩 50)이 50% 확률로 함께 공격한다 ---
-        BattleSession s4 = sessionRoll(party(), mobs(new EliteMob1(), new NormalMob3()), 0.0);
+        BattleSession s4 = sessionRoll(party(), mobs(new Elite1(), new Mob3()), 0.0);
         s4.basicAttack(); // 팔라딘(50)이 정예(방어도 10, 체력 80)를 공격 -> 25% 줄어 37, 방어도 10 소모 후 체력 53, 합동공격으로 기사(20)가 이어서 -> 체력 33
         BattleEvent comb = s4.getEvents().stream()
                 .filter(x -> x.getType() == BattleEvent.Type.COMBINED_ATTACK).findFirst().orElse(null);
@@ -194,38 +379,38 @@ public class BattleSessionTest
         s4.basicAttack();
         check("합동공격: 다음 사이클에는 다시 발동할 수 있다", combinedCount(s4) == 2);
 
-        BattleSession s4b = sessionRoll(party(), mobs(new EliteMob1()), 0.49);
+        BattleSession s4b = sessionRoll(party(), mobs(new Elite1()), 0.49);
         s4b.basicAttack();
-        BattleSession s4c = sessionRoll(party(), mobs(new EliteMob1()), 0.5);
+        BattleSession s4c = sessionRoll(party(), mobs(new Elite1()), 0.5);
         s4c.basicAttack();
         check("합동공격: 확률은 민첩 수치 그대로 (판정값 0.49는 발동, 0.5는 발동 안 함)",
                 combinedCount(s4b) == 1 && combinedCount(s4c) == 0);
 
         List<PartyMember> stunnedKnight = party();
         stunnedKnight.get(2).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-        BattleSession s4d = sessionRoll(stunnedKnight, mobs(new EliteMob1()), 0.0);
+        BattleSession s4d = sessionRoll(stunnedKnight, mobs(new Elite1()), 0.0);
         s4d.basicAttack();
         check("합동공격: 기절한 기사는 함께하지 못한다", combinedCount(s4d) == 0);
 
-        BattleSession s4e = sessionRoll(party(), mobs(new EliteMob1()), 0.0);
+        BattleSession s4e = sessionRoll(party(), mobs(new Elite1()), 0.0);
         s4e.useSkill(s4e.current().getSkills().get(0), s4e.frontEnemy()); // 팔라딘 방패 강타
         check("합동공격: 기본 공격이 아니면 판정하지 않는다", combinedCount(s4e) == 0);
 
         List<PartyMember> knightFirst = new ArrayList<>(List.of(new LightKnight("기사"), new Paladin("팔라딘"), new Priest("사제")));
-        BattleSession s4f = sessionRoll(knightFirst, mobs(new EliteMob1()), 0.0);
+        BattleSession s4f = sessionRoll(knightFirst, mobs(new Elite1()), 0.0);
         s4f.basicAttack();
         check("합동공격: 민첩 직업의 첫 차례에도 자기 공격에는 판정하지 않는다", combinedCount(s4f) == 0);
 
         // --- 기절한 아군은 건너뛴다 ---
         List<PartyMember> p5 = party();
         p5.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-        BattleSession s5 = new BattleSession(p5, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        BattleSession s5 = new BattleSession(p5, mobs(new Mob1()), msg -> { }, fixed(true));
         check("기절: 기절한 팔라딘의 차례는 건너뛰고 바로 적 차례", s5.getPhase() == BattleSession.Phase.ENEMY);
         s5.enemyStep();
         check("기절: 그 다음은 사제", s5.current() != null && s5.current().getName().equals("사제"));
 
         // --- 끝까지 진행 ---
-        BattleSession s6 = session(mobs(new NormalMob2(), new NormalMob1()), true);
+        BattleSession s6 = session(mobs(new Mob2(), new Mob1()), true);
         check("끝까지: 약한 적 2마리는 기본 공격만으로 승리", playToEnd(s6) >= 0 && s6.isVictory());
 
         List<PartyMember> weak = party();
@@ -233,14 +418,14 @@ public class BattleSessionTest
         {
             p.takeDamage(10_000);
         }
-        BattleSession s7 = new BattleSession(weak, mobs(new EliteMob1()), msg -> { }, fixed(false));
+        BattleSession s7 = new BattleSession(weak, mobs(new Elite1()), msg -> { }, fixed(false));
         s7.enemyStep();
         check("끝까지: 아군이 모두 쓰러지면 패배", s7.getPhase() == BattleSession.Phase.OVER && !s7.isVictory());
 
         // --- 이벤트 로그 ---
         List<String> lines = new ArrayList<>();
         List<BattleEvent> heard = new ArrayList<>();
-        BattleSession s8 = new BattleSession(party(), mobs(new NormalMob2()), lines::add, fixed(true));
+        BattleSession s8 = new BattleSession(party(), mobs(new Mob2()), lines::add, fixed(true));
         s8.addListener(heard::add);
         List<BattleEvent> ev = s8.getEvents();
         check("이벤트: 첫 이벤트는 전투 시작, 다음은 라운드 시작",
@@ -271,7 +456,7 @@ public class BattleSessionTest
         check("이벤트: 등록한 듣는 쪽은 그 뒤의 이벤트를 모두 받는다", heard.size() == ev.size() - before);
         check("이벤트: 글자 로그도 이벤트와 같은 수만큼 나간다", lines.size() == ev.size());
 
-        BattleSession s9 = session(mobs(new EliteMob1()), true);
+        BattleSession s9 = session(mobs(new Elite1()), true);
         playToEnd(s9);
         boolean appeared = false;
         int ends = 0;
@@ -286,7 +471,7 @@ public class BattleSessionTest
         check("이벤트: 소환하면 UNIT_APPEARED가 남는다", appeared);
         check("이벤트: 전투 끝은 정확히 한 번", ends == 1);
 
-        BattleSession s10 = new BattleSession(p5b(), mobs(new NormalMob1()), msg -> { }, fixed(true));
+        BattleSession s10 = new BattleSession(p5b(), mobs(new Mob1()), msg -> { }, fixed(true));
         boolean skipped = false;
         for (BattleEvent x : s10.getEvents())
         {
@@ -295,7 +480,7 @@ public class BattleSessionTest
         check("이벤트: 기절한 아군의 차례는 TURN_SKIPPED", skipped);
 
         // --- 직업 스킬이 전투 진행 안에서 이벤트로 남는다 ---
-        BattleSession s11 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        BattleSession s11 = session(mobs(new Mob1(), new Mob2()), true);
         s11.useSkill(s11.current().getSkills().get(0), s11.frontEnemy()); // 팔라딘 방패 강타
         boolean skillEvent = false;
         boolean stunEffect = false;
@@ -315,7 +500,7 @@ public class BattleSessionTest
 
         // --- 패시브 발동이 이벤트로 남는다 ---
         // 기사 패시브: 합동공격 직후
-        BattleSession s12 = sessionRoll(party(), mobs(new EliteMob1(), new NormalMob3()), 0.0);
+        BattleSession s12 = sessionRoll(party(), mobs(new Elite1(), new Mob3()), 0.0);
         s12.basicAttack(); // 팔라딘의 공격에 합동공격이 발동
         List<BattleEvent> e12 = s12.getEvents();
         int combinedAt = -1;
@@ -345,7 +530,7 @@ public class BattleSessionTest
         Priest pri = new Priest("사제");
         LightKnight kn = new LightKnight("기사");
         pal.guard(pri);
-        Battle direct = new Battle(new ArrayList<>(List.of(pal, pri, kn)), new ArrayList<Combatant>(List.of(new NormalMob1())));
+        Battle direct = new Battle(new ArrayList<>(List.of(pal, pri, kn)), new ArrayList<Combatant>(List.of(new Mob1())));
         List<String> passives = new ArrayList<>();
         direct.setPassiveListener((owner, detail, target, value) ->
                 passives.add(owner.getName() + "/" + target + "/" + value));
@@ -357,7 +542,7 @@ public class BattleSessionTest
         check("패시브 이벤트: 사제가 기사의 디버프를 해제", passives.contains("사제/기사/0") && !kn.isStunned());
 
         // --- 전투가 끝나면 임시 방어도가 사라진다 ---
-        BattleSession s13 = sessionRoll(party(), mobs(new NormalMob3()), 0.0);
+        BattleSession s13 = sessionRoll(party(), mobs(new Mob3()), 0.0);
         s13.basicAttack(); // 팔라딘(50)이 일반몹3(방어도 15, 체력 40)을 체력 5까지 깎고, 합동공격의 기사(20)가 처치
         check("전투 종료: 합동공격으로 승리", s13.getPhase() == BattleSession.Phase.OVER && s13.isVictory());
         check("전투 종료: 임시 방어도가 남지 않는다",
@@ -391,7 +576,7 @@ public class BattleSessionTest
         // --- 전투가 끝나면 상태 효과도 사라진다 ---
         List<PartyMember> p14 = party();
         p14.get(2).receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 5));
-        BattleSession s14 = sessionRoll(p14, mobs(new NormalMob3()), 0.0);
+        BattleSession s14 = sessionRoll(p14, mobs(new Mob3()), 0.0);
         s14.basicAttack(); // 기사의 피해가 30% 늘어 있어도(26) 합동공격으로 일반몹3을 처치한다
         check("전투 종료: 상태 효과가 남지 않는다", s14.isVictory() && !p14.get(2).getEffects().has(StatusEffect.Type.DAMAGE_UP));
         List<BattleEvent> e14 = s14.getEvents();
@@ -412,12 +597,12 @@ public class BattleSessionTest
         check("전투 종료: 상태 효과 제거 이벤트가 전투 끝 이벤트보다 앞에 나온다", cleared >= 0 && cleared < end14);
 
         // --- 스킬의 대상은 플레이어가 고른 대로 적용된다 ---
-        BattleSession s15 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        BattleSession s15 = session(mobs(new Mob1(), new Mob2()), true);
         Combatant back15 = s15.getMonsters().get(1);
         s15.useSkill(s15.current().getSkills().get(0), back15);      // 팔라딘 방패 강타를 뒤의 적에게
         check("스킬 대상: 고른 뒤의 적만 기절하고 맨 앞의 적은 그대로",
                 back15.getEffects().has(StatusEffect.Type.STUN) && !s15.frontEnemy().getEffects().has(StatusEffect.Type.STUN));
-        BattleSession s16 = session(mobs(new NormalMob1(), new NormalMob2()), true);
+        BattleSession s16 = session(mobs(new Mob1(), new Mob2()), true);
         boolean wrongSide = false;
         try
         {
@@ -442,7 +627,7 @@ public class BattleSessionTest
         // --- 마나는 행동을 마칠 때마다 2씩 회복한다 ---
         List<PartyMember> manaParty = party();
         manaParty.get(0).setMana(50);
-        BattleSession s21 = new BattleSession(manaParty, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        BattleSession s21 = new BattleSession(manaParty, mobs(new Elite1()), msg -> { }, fixed(true));
         s21.basicAttack();
         check("마나 회복: 기본 공격을 마치면 마나 +2 (50 -> 52)", manaParty.get(0).getMana() == 52);
         toPlayer(s21);
@@ -454,10 +639,10 @@ public class BattleSessionTest
         List<PartyMember> stunnedMana = party();
         stunnedMana.get(0).setMana(50);
         stunnedMana.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-        new BattleSession(stunnedMana, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        new BattleSession(stunnedMana, mobs(new Elite1()), msg -> { }, fixed(true));
         check("마나 회복: 기절해서 건너뛴 턴에도 +2", stunnedMana.get(0).getMana() == 52);
         List<PartyMember> fullMana = party();
-        BattleSession s22 = new BattleSession(fullMana, mobs(new EliteMob1()), msg -> { }, fixed(true));
+        BattleSession s22 = new BattleSession(fullMana, mobs(new Elite1()), msg -> { }, fixed(true));
         s22.basicAttack();
         check("마나 회복: 최대 마나를 넘지 않는다", fullMana.get(0).getMana() == fullMana.get(0).getMaxMana());
 
@@ -465,7 +650,7 @@ public class BattleSessionTest
         List<PartyMember> refill = party();
         refill.get(0).takeMagicDamage(40);     // 방어도 90 -> 50
         refill.get(1).setMana(10);
-        BattleSession s23 = new BattleSession(refill, mobs(new NormalMob2()), msg -> { }, fixed(true));
+        BattleSession s23 = new BattleSession(refill, mobs(new Mob2()), msg -> { }, fixed(true));
         s23.basicAttack();    // 팔라딘 50이 체력 20의 일반몹2를 쓰러뜨린다
         boolean armorEvent = s23.getEvents().stream().anyMatch(ev2 -> ev2.getType() == BattleEvent.Type.ARMOR_CHANGED
                 && ev2.getTarget().equals("팔라딘") && ev2.getFrom() == 50 && ev2.getTo() == 90);
@@ -475,7 +660,7 @@ public class BattleSessionTest
 
         // --- 턴 종료 패시브: 압력솥 탱커의 장판이 전투 기록에 남는다 ---
         List<PartyMember> tankParty = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
-        BattleSession s17 = new BattleSession(tankParty, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        BattleSession s17 = new BattleSession(tankParty, mobs(new Mob1()), msg -> { }, fixed(true));
         s17.basicAttack();
         BattleEvent fieldEvent = null;
         boolean fieldDamageLogged = false;
@@ -497,10 +682,10 @@ public class BattleSessionTest
         // --- 기절한 압력솥 탱커의 장판도 발동한다 ---
         List<PartyMember> stunTank = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
         stunTank.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-        BattleSession s19 = new BattleSession(stunTank, mobs(new NormalMob1()), msg -> { }, fixed(true));
+        BattleSession s19 = new BattleSession(stunTank, mobs(new Mob1()), msg -> { }, fixed(true));
         check("기절한 탱커: 행동은 건너뛰지만 장판이 적에게 15 피해",
                 s19.getMonsters().get(0).getHealth() == 15 && s19.getPhase() == BattleSession.Phase.ENEMY);
-        Monster nearDead = new NormalMob1();
+        Monster nearDead = new Mob1();
         nearDead.takeDamage(20);   // 체력 10
         List<PartyMember> stunTank2 = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
         stunTank2.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
@@ -510,7 +695,7 @@ public class BattleSessionTest
 
         // --- 자신 대상 스킬: 광전사의 피의 방벽 ---
         BattleSession s18 = new BattleSession(new ArrayList<>(List.of(new Berserker("광전사"), new Paladin("팔라딘"), new Priest("사제"))),
-                mobs(new NormalMob1()), msg -> { }, fixed(true));
+                mobs(new Mob1()), msg -> { }, fixed(true));
         Skill wall = s18.current().getSkills().get(1);
         check("자신 대상 스킬: 대상을 고르지 않는다", !wall.needsTarget() && s18.useSkill(wall, null));
         check("자신 대상 스킬: 방어도가 생긴다", s18.getAllies().get(0).getTempArmor() == 80);

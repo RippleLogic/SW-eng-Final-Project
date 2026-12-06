@@ -9,14 +9,16 @@ import java.awt.Polygon;
 import java.util.List;
 
 /* 몬스터 머리 위의 다음 행동 표시. 그림 + 예상 피해, 그 아래에 행동 이름이나 노리는 대상을 쓴다.
-   빨강 = 공격, 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복, 회색 = 행동 불가 */
+   빨강 = 공격, 주황 = 힘 모으기·조준, 보라 = 소환, 초록 = 회복, 파랑 = 아군 강화, 분홍 = 파티 약화, 회색 = 행동 불가 */
 final class IntentIcon
 {
     private static final Color ATTACK = new Color(0xE0503F);
     private static final Color CHARGE = new Color(0xF0A030);
     private static final Color SUMMON = new Color(0xB07CE8);
     private static final Color HEAL = new Color(0x6FE07C);
-    private static final Color IDLE = new Color(0x9A9A9A);
+    private static final Color BUFF = new Color(0x5AA8E8);
+    private static final Color DEBUFF = new Color(0xD060A8);
+    private static final Color IDLE =new Color(0x9A9A9A);
     private static final Font DAMAGE = new Font("Batang", Font.BOLD, 24);
     private static final Font LABEL = new Font("Malgun Gothic", Font.BOLD, 11);
 
@@ -59,7 +61,7 @@ final class IntentIcon
         g.setColor(new Color(10, 7, 6, 190));
         g.fillRoundRect(left - 7, cy - 20, width + 14, 40, 16, 16);
         g.setColor(color);
-        g.setStroke(new BasicStroke(type == Monster.Intent.HEAVY_ATTACK ? 3f : 1.5f));
+        g.setStroke(new BasicStroke(type == Monster.Intent.HEAVY_ATTACK || type == Monster.Intent.SNIPE ? 3f : 1.5f));
         g.drawRoundRect(left - 7, cy - 20, width + 14, 40, 16, 16);
 
         symbol(g, type, color, left + 17, cy);
@@ -91,9 +93,15 @@ final class IntentIcon
             case ATTACK:
             case ATTACK_WEAKEST:
             case HEAVY_ATTACK:
+            case SNIPE:
                 return ATTACK;
             case CHARGE:
+            case AIM:
                 return CHARGE;
+            case BUFF:
+                return BUFF;
+            case DEBUFF:
+                return DEBUFF;
             case SUMMON:
                 return SUMMON;
             case HEAL:
@@ -124,6 +132,14 @@ final class IntentIcon
                 return "소환";
             case HEAL:
                 return "회복";
+            case AIM:
+                return "저격 조준";
+            case SNIPE:
+                return "저격" + to;
+            case BUFF:
+                return "강화";
+            case DEBUFF:
+                return "약화";
             default:
                 return "알 수 없음";
         }
@@ -152,6 +168,8 @@ final class IntentIcon
                 sword(mirror, color, x, y);
                 mirror.dispose();
                 break;
+            case AIM:
+            case SNIPE:
             case ATTACK_WEAKEST:    // 조준점
                 g.drawOval(x - 10, y - 10, 20, 20);
                 g.drawLine(x, y - 15, x, y - 5);
@@ -166,6 +184,14 @@ final class IntentIcon
             case SUMMON:            // 소환진
                 g.drawOval(x - 13, y - 13, 26, 26);
                 g.drawPolygon(new Polygon(new int[] { x, x - 11, x + 11 }, new int[] { y - 13, y + 7, y + 7 }, 3));
+                break;
+            case BUFF:              // 위 화살표
+                g.drawLine(x, y + 12, x, y - 10);
+                g.drawPolyline(new int[] { x - 9, x, x + 9 }, new int[] { y - 2, y - 12, y - 2 }, 3);
+                break;
+            case DEBUFF:            // 아래 화살표
+                g.drawLine(x, y - 12, x, y + 10);
+                g.drawPolyline(new int[] { x - 9, x, x + 9 }, new int[] { y + 2, y + 12, y + 2 }, 3);
                 break;
             case HEAL:              // 십자
                 g.fillRect(x - 4, y - 13, 9, 27);
