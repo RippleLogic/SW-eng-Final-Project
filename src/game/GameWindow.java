@@ -216,6 +216,7 @@ public class GameWindow extends JFrame
                 + "합동 공격: 아군이 공격하면 민첩 직업(발키리 등)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
                 + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
                 + "전투가 끝나면 방어도와 마나가 가득 차고, 마나는 행동을 마칠 때마다 2씩 차오릅니다. 체력은 이어집니다.\n"
+                + "피로도: 스테이지를 하나 지날 때마다 1스택씩 쌓이고, 스택당 아군이 주는 피해가 2% 줄어듭니다. (15층 보스전은 -30%)\n"
                 + "상태 확인: 캐릭터 위에 마우스 올리기\n"
                 + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
                 "게임 방법", JOptionPane.PLAIN_MESSAGE);
@@ -276,6 +277,13 @@ public class GameWindow extends JFrame
         stageLabel.setText("스테이지 " + node.getLevel() + " / " + StageMap.LAST_LEVEL
                 + (node.getKind() == StageMap.Kind.BOSS ? "  [보스]" : node.getKind() == StageMap.Kind.ELITE ? "  [정예]" : ""));
         appendLog("=== 스테이지 " + node.getLevel() + " ===");
+        int fatigue = run.getFatigue();
+        if (fatigue > 0)
+        {
+            int cut = (int) Math.round(fatigue * Battle.FATIGUE_REDUCTION * 100);
+            stageLabel.setText(stageLabel.getText() + "   피로도 " + fatigue + " (아군 피해 -" + cut + "%)");
+            appendLog("피로도 " + fatigue + ": 아군이 주는 피해 -" + cut + "%");
+        }
         chooseGuard();
         session = run.startStage(node, this::appendLog);
         scene.setSession(session);

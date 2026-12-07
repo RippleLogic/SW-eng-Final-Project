@@ -856,6 +856,19 @@ public class BattleSessionTest
         check("미끼: 맞은 적은 2턴 공포, 미끼는 사라진다", bigMob.getEffects().has(StatusEffect.Type.FEAR)
                 && bigMob.getEffects().getAll().get(0).getTurnsLeft() == 2 && !baitParty.get(2).getEffects().has(StatusEffect.Type.BAIT));
 
+        // --- 전술적 후퇴: 쓴 다음에는 적이 공격 대상으로 고르지 않는다 ---
+        List<PartyMember> retreatParty = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));
+        Monster retreatMob = new SturdyMob();
+        BattleSession s32 = new BattleSession(retreatParty, mobs(retreatMob), msg -> { }, fixed(true));
+        s32.useSkill(s32.current().getSkills().get(2), retreatMob);
+        int hunterHealth = retreatParty.get(0).getHealthPoint();
+        int hunterArmor = retreatParty.get(0).getArmor();
+        int palArmor = retreatParty.get(1).getArmor();
+        s32.enemyStep();
+        check("전술적 후퇴: 맨 앞이어도 적이 추격자를 공격하지 않고 다음 아군을 공격한다 (공격력 -40%: 10 -> 6, 방어도로 4)",
+                retreatParty.get(0).getHealthPoint() == hunterHealth && retreatParty.get(0).getArmor() == hunterArmor
+                && retreatParty.get(1).getArmor() == palArmor - 4);
+
         // 공포에 질린 적은 기절처럼 다음 행동을 하지 못한다
         int priestArmorAfter = baitParty.get(2).getArmor();
         check("공포: 기절과 같은 효과 (isStunned)", bigMob.isStunned());

@@ -49,12 +49,15 @@ public class TrapHunter extends PartyMember
             }
         });
 
+        // 적의 공격력을 2턴 동안 40% 낮추고, 쓴 다음 1턴 동안 적의 공격 대상으로 지정되지 않는다
         addSkill(new Skill("전술적 후퇴", 30, 3, Skill.Target.ENEMY)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
                 target.getEffects().add(new StatusEffect(StatusEffect.Type.ATTACK_DOWN, 0.4, 2));
+                // 2: 쓴 차례의 끝에 하나 줄어서, 다음에 내가 행동을 마칠 때까지(= 그 사이의 적 행동 동안) 유지된다
+                user.getEffects().add(new StatusEffect(StatusEffect.Type.UNTARGETABLE, 0, 2));
             }
         });
     }

@@ -171,13 +171,14 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         tempArmorTurns = turns;
     }
 
-    /* 이 파티원이 주는 피해. 피해 증가·감소와 스킬 강화를 반영 */
+    /* 이 파티원이 주는 피해. 피해 증가·감소, 스킬 강화, 피로도를 반영 */
     public int damageOf(int base)
     {
         double rate = 1 + effects.total(StatusEffect.Type.DAMAGE_UP)
                         - effects.total(StatusEffect.Type.ATTACK_DOWN)
                         + effects.total(StatusEffect.Type.SKILL_BOOST);
-        return (int) (base * Math.max(0, rate));
+        double fatigue = battle != null ? battle.fatigueMultiplier() : 1.0;   // 피로도: 스택당 피해 -2%
+        return (int) (base * Math.max(0, rate) * fatigue);
     }
 
     /* 이 파티원이 주는 회복량. 스킬 강화만 반영 */

@@ -249,6 +249,8 @@ public class RunTest
         boolean sawBoss = false;
         boolean levelsUp = true;
         boolean restOk = true;
+        boolean fatigueOk = true;
+        int finalDamage = -1;
         while (run.getState() == Run.State.MAP)
         {
             List<StageMap.Node> options = run.choices();
@@ -265,7 +267,14 @@ public class RunTest
             }
             levelsUp &= node.getLevel() == battles + 1;
             sawBoss |= node.getKind() == StageMap.Kind.BOSS;
-            win(run.startStage(node, msg -> { }));
+            int expectedFatigue = node.getLevel() == StageMap.LAST_LEVEL ? 15 : node.getLevel() - 1;   // 지나온 스테이지 수 (14.5 정비 포함)
+            BattleSession fought = run.startStage(node, msg -> { });
+            fatigueOk &= fought.getFatigue() == expectedFatigue && run.getFatigue() == expectedFatigue;
+            if (node.getLevel() == StageMap.LAST_LEVEL)
+            {
+                finalDamage = run.getParty().get(0).damageOf(100);
+            }
+            win(fought);
             run.finishStage();
             battles++;
         }
@@ -273,6 +282,8 @@ public class RunTest
         check("진행: 15번 싸워 15층 보스까지 이기면 클리어", run.getState() == Run.State.CLEARED
                 && battles == StageMap.LAST_LEVEL && levelsUp && sawBoss);
         check("진행: 클리어 뒤에는 선택지가 없다", run.choices().isEmpty());
+        check("피로도: 지나온 스테이지마다 1스택 (1층 0스택, 15층 보스전 15스택)", fatigueOk);
+        check("피로도: 15층 보스전에서 아군 피해 -30%", finalDamage == 70);
 
         Run losing = new Run(party(), new Random(3));
         BattleSession s = losing.startStage(losing.choices().get(0), msg -> { });

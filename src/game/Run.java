@@ -59,10 +59,11 @@ public class Run
         {
             throw new IllegalStateException("전투를 시작할 수 없는 스테이지다: " + state);
         }
+        int fatigue = getFatigue();      // 지나온 스테이지 수. 이 전투에서만 쓴다
         current = node;
         path.add(node);
         state = State.BATTLE;
-        session = new BattleSession(party, StageFactory.create(node, random), logger, random);
+        session = new BattleSession(party, StageFactory.create(node, random), logger, random, fatigue);
         return session;
     }
 
@@ -119,6 +120,14 @@ public class Run
                 m.heal(Math.max(1, (int) (m.getMaxHealth() * REVIVE_RATE)));
             }
         }
+    }
+
+    /* 피로도: 지나온 스테이지 하나(정비 포함)마다 1스택. 아군이 주는 피해가 스택당 2% 줄어든다.
+       전투 중에는 그 전투의 피로도, 지도를 고를 차례에는 다음 전투의 피로도다.
+       15층 보스전은 1~14층과 14.5층 정비를 지나 15스택(피해 -30%)이다. */
+    public int getFatigue()
+    {
+        return state == State.BATTLE ? path.size() - 1 : path.size();
     }
 
     /* 지금 진행 중인 층 이름, 지도를 고를 차례면 다음에 고를 층 이름 (예: "3", "14.5") */

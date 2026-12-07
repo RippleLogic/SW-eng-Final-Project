@@ -842,6 +842,7 @@ class ScenePanel extends JPanel
             case POISON:          return "독";
             case BAIT:            return "미";
             case FEAR:            return "포";
+            case UNTARGETABLE:    return "은";
             case TRAP:            return "덫";
             default:              return "강";
         }

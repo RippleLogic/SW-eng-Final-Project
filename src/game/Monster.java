@@ -191,7 +191,7 @@ public abstract class Monster extends GameCharacter implements Combatant
     {
         for (PartyMember p : allies)
         {
-            if (!p.isDead() && p.getEffects().has(StatusEffect.Type.BAIT))
+            if (targetable(p) && p.getEffects().has(StatusEffect.Type.BAIT))
             {
                 return p;
             }
@@ -249,7 +249,7 @@ public abstract class Monster extends GameCharacter implements Combatant
     {
         for (PartyMember m : allies)
         {
-            if (!m.isDead())
+            if (targetable(m))
             {
                 return m;
             }
@@ -257,12 +257,18 @@ public abstract class Monster extends GameCharacter implements Combatant
         return null;
     }
 
+    /* 살아 있고 지정 불가가 아니어야 적의 공격 대상이 된다 */
+    private static boolean targetable(PartyMember m)
+    {
+        return !m.isDead() && !m.getEffects().has(StatusEffect.Type.UNTARGETABLE);
+    }
+
     private static PartyMember weakest(List<PartyMember> allies)
     {
         PartyMember weakest = null;
         for (PartyMember m : allies)
         {
-            if (!m.isDead() && (weakest == null || m.getHealthPoint() < weakest.getHealthPoint()))
+            if (targetable(m) && (weakest == null || m.getHealthPoint() < weakest.getHealthPoint()))
             {
                 weakest = m;
             }

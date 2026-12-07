@@ -39,12 +39,19 @@ public class BattleSession
 
     public BattleSession(List<PartyMember> allies, List<Monster> monsters, Consumer<String> logger, Random random)
     {
+        this(allies, monsters, logger, random, 0);
+    }
+
+    /* fatigue: 이번 전투의 피로도 스택 (스택당 아군이 주는 피해 -2%) */
+    public BattleSession(List<PartyMember> allies, List<Monster> monsters, Consumer<String> logger, Random random, int fatigue)
+    {
         this.allies = allies;
         this.logger = logger;
         this.random = random;
         // 소환으로 적이 늘어나므로 수정 가능한 리스트로 둔다
         this.battle = new Battle(allies, new ArrayList<Combatant>(monsters));
         battle.setRandom(random);
+        battle.setFatigue(fatigue);
         battle.setPassiveListener((owner, detail, target, value) ->
                 emit(BattleEvent.Type.PASSIVE_TRIGGERED, owner.getName(), target, detail, value, 0, 0));
         battle.start();
@@ -89,6 +96,11 @@ public class BattleSession
             }
         }
         return list;
+    }
+
+    public int getFatigue()
+    {
+        return battle.getFatigue();
     }
 
     public Phase getPhase()

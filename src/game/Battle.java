@@ -11,6 +11,10 @@ public class Battle
     private final List<Combatant> enemies;
     private PassiveListener passiveListener = null;
     private Random random = new Random();
+    private int fatigue = 0;
+
+    /* 피로도 1스택마다 아군이 주는 피해가 줄어드는 비율 */
+    public static final double FATIGUE_REDUCTION = 0.02;
 
     /* 패시브가 발동했음을 전투 기록(BattleSession)에 알리는 창구 */
     public interface PassiveListener
@@ -46,6 +50,23 @@ public class Battle
     public void setRandom(Random random)
     {
         this.random = random;
+    }
+
+    /* 피로도: 지나온 스테이지 수만큼 쌓이는 스택. 전투가 시작될 때 정해진다. */
+    public int getFatigue()
+    {
+        return fatigue;
+    }
+
+    public void setFatigue(int fatigue)
+    {
+        this.fatigue = Math.max(0, fatigue);
+    }
+
+    /* 아군이 주는 피해에 곱하는 값. 피로도 1스택에 2%씩 줄고 0 밑으로는 내려가지 않는다. */
+    public double fatigueMultiplier()
+    {
+        return Math.max(0, 1 - FATIGUE_REDUCTION * fatigue);
     }
 
     public void setPassiveListener(PassiveListener listener)

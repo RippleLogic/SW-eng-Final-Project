@@ -284,6 +284,20 @@ public class JobTest
         check("공허 아귀 합동공격 확률 60%", near(fresh[5].getCombinedChance(), 0.6));
         check("민첩 아닌 직업은 합동공격 확률 0", fresh[0].getCombinedChance() == 0);
 
+        // --- 피로도: 스택당 아군이 주는 피해 -2% ---
+        Paladin tired = new Paladin("지친 성기사");
+        Battle fatigueBattle = new Battle(new ArrayList<>(List.of(tired)), new ArrayList<>(List.of(new Dummy("적", 100, 0))));
+        fatigueBattle.start();
+        check("피로도: 0스택이면 피해 그대로", tired.damageOf(100) == 100);
+        fatigueBattle.setFatigue(5);
+        check("피로도: 5스택이면 피해 -10%", tired.damageOf(100) == 90);
+        fatigueBattle.setFatigue(15);
+        check("피로도: 15스택이면 피해 -30%", tired.damageOf(100) == 70);
+        tired.getEffects().add(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 1));
+        check("피로도: 다른 피해 증가와 곱해진다 (130 x 0.7 = 91)", tired.damageOf(100) == 91);
+        fatigueBattle.setFatigue(100);
+        check("피로도: 피해가 0 밑으로 내려가지 않고 회복량은 줄지 않는다", tired.damageOf(100) == 0 && tired.healOf(100) == 100);
+
         // --- 방어도: 물리 피해 25% 경감, 마법 피해는 경감 없음 ---
         PartyMember armored = new Paladin("a1");
         armored.takeDamage(40);
@@ -569,6 +583,18 @@ public class JobTest
         check("전술적 후퇴: 마나 30, 공격력 -40%를 2턴",
                 th.getSkills().get(2).use(th, tb, t4) && th.getMana() == 0
                 && near(t4.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.4));
+        check("전술적 후퇴: 쓴 사람은 지정 불가가 된다", th.getEffects().has(StatusEffect.Type.UNTARGETABLE));
+        BattleSessionTest.Mob1 picker = new BattleSessionTest.Mob1();
+        List<PartyMember> pair = new ArrayList<>(List.of(th, thFriend));
+        check("지정 불가: 맨 앞이어도 적의 공격 대상으로 고르지 않는다", picker.intentTarget(pair) == thFriend);
+        thFriend.getEffects().add(new StatusEffect(StatusEffect.Type.UNTARGETABLE, 0, 1));
+        check("지정 불가: 고를 수 있는 아군이 없으면 대상이 없다", picker.intentTarget(pair) == null);
+        thFriend.getEffects().clear(StatusEffect.Type.UNTARGETABLE);
+        th.endTurn();
+        check("지정 불가: 쓴 차례가 끝나도 유지", th.getEffects().has(StatusEffect.Type.UNTARGETABLE));
+        th.endTurn();
+        check("지정 불가: 다음에 행동을 마치면 사라진다", !th.getEffects().has(StatusEffect.Type.UNTARGETABLE)
+                && picker.intentTarget(pair) == th);
 
         // --- 공허 아귀 ---
         Executioner ex = new Executioner("공허 아귀");
