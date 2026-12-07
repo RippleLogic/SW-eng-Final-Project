@@ -6,8 +6,7 @@ public abstract class Skill
     /* 스킬이 누구를 향하는지. 화면은 이것으로 대상 선택 방식을 정한다. */
     public enum Target
     {
-        FRONT_ENEMY,    // 맨 앞의 적 한 명. 기본 공격이 쓴다. 스킬은 쓰지 않는다.
-        ENEMY,          // 적 한 명을 직접 고른다
+        ENEMY,          // 적 한 명을 직접 고른다 (기본 공격도 이것)
         ALL_ENEMIES,    // 적 전체
         ALLY,           // 아군 한 명을 직접 고른다 (자신 포함)
         SELF,           // 사용자 자신. 대상을 고르지 않는다.

@@ -320,12 +320,13 @@ public class RunTest
             List<Monster> c = StageFactory.create(bossNode, random);
             normalOk &= a.size() == 3 && a.stream().allMatch(m -> m.getGrade() != Monster.Grade.ELITE)
                     && a.stream().map(Monster::getName).distinct().count() == 3;
-            eliteOk &= b.size() == 3 && b.get(2).getGrade() == Monster.Grade.ELITE && b.get(0).getGrade() != Monster.Grade.ELITE
+            eliteOk &= b.size() == 3
+                    && b.stream().filter(m -> m.getGrade() == Monster.Grade.ELITE).count() == 1 + (eliteNode.getLevel() - 1) / 5
                     && b.stream().map(Monster::getName).distinct().count() == 3;
             bossOk &= c.size() == 1 && c.get(0).getGrade() == Monster.Grade.MID_BOSS;
         }
         check("구성: 일반 스테이지는 일반 몬스터만, 이름이 겹치지 않는다", normalOk);
-        check("구성: 정예 스테이지는 정예 1마리가 맨 뒤에 선다", eliteOk);
+        check("구성: 정예 스테이지의 정예 수는 층 구간(1, 2, 3마리)을 따른다", eliteOk);
         check("구성: 보스 스테이지는 중간 보스 혼자", bossOk);
         check("구성: 1층은 적 2마리", StageFactory.create(sample.getFirstChoices().get(0), random).size() == 2);
         boolean firstElite = false;
@@ -336,11 +337,11 @@ public class RunTest
                 if (n.getKind() == StageMap.Kind.ELITE)
                 {
                     List<Monster> m = StageFactory.create(n, random);
-                    firstElite = m.size() == 2 && m.get(1).getGrade() == Monster.Grade.ELITE;
+                    firstElite = m.size() == 2 && m.stream().filter(x -> x.getGrade() == Monster.Grade.ELITE).count() == 1;
                 }
             }
         }
-        check("구성: 1층 정예는 적 2마리, 정예가 맨 뒤", firstElite);
+        check("구성: 1층 정예는 적 2마리 중 정예 1마리", firstElite);
 
         // --- 진행: 지도 선택 -> 전투 -> 지도 ---
         Run run = new Run(party(), new Random(2));

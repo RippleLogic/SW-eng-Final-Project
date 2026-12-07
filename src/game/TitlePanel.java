@@ -97,7 +97,7 @@ class TitlePanel extends JPanel
         g.setPaint(new GradientPaint(0, 0, new Color(0x0B0807), 0, h, new Color(0x2B1B14)));
         g.fillRect(0, 0, w, h);
         drawCentered(g, "턴제 로그라이크 RPG", TITLE, GOLD, w / 2, (int) (h * 0.18));
-        drawCentered(g, "파티를 이끌고 다섯 번째 층의 보스를 쓰러뜨려라", SUB, PARCH, w / 2, (int) (h * 0.18) + 44);
+        drawCentered(g, "파티를 이끌고 " + StageMap.LAST_LEVEL + "층의 최종 보스를 쓰러뜨려라", SUB, PARCH, w / 2, (int) (h * 0.18) + 44);
         g.setColor(new Color(0x4A3A2C));
         g.drawLine(w / 2 - 280, ground, w / 2 + 280, ground);
     }

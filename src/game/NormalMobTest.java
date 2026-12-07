@@ -156,6 +156,133 @@ public class NormalMobTest
         check("거머리 숙주: 합동공격까지 두 번 맞으면 거머리가 둘 떨어진다(연타 취약)",
                 ((EliteMob) sh.getMonsters().get(0)).getLeeches() == 1);
 
+        // --- 정예: 나머지 종류 ---
+        EliteMob bearer = new EliteMob(EliteMob.Kind.BANNER_BEARER);
+        NormalMob guard = new NormalMob(NormalMob.Kind.SENTRY);
+        bearer.onBattleStart(battle(guard, bearer));
+        check("깃발 기수: 살아 있는 동안 적 피해 +25%", guard.damageOf(12) == 15);
+        bearer.takeDamage(500);
+        check("깃발 기수: 쓰러지면 효과가 사라진다", guard.damageOf(12) == 12);
+
+        EliteMob headsman = new EliteMob(EliteMob.Kind.HEADSMAN);
+        Battle be = battle(headsman);
+        headsman.onBattleStart(be);
+        PartyMember dying = be.getAllies().get(1);
+        dying.setHealthPoint(1);
+        check("처형관: 체력 20% 이하인 아군을 3배로 노린다",
+                headsman.intentTarget(be.getAllies()) == dying && headsman.intentDamage() == 36);
+
+        EliteMob berserker = new EliteMob(EliteMob.Kind.CHAINED_BERSERKER);
+        berserker.takeMagicDamage(55);
+        check("광전사: 체력을 절반 잃으면 피해 1.5배", berserker.intentDamage() == 18);
+
+        EliteMob coffin = new EliteMob(EliteMob.Kind.COFFIN_KEEPER);
+        Battle bc = battle(coffin);
+        turn(coffin, bc);
+        check("관짝지기: 한 명을 가둔다", bc.getAllies().stream().filter(PartyMember::isStunned).count() == 1);
+        coffin.takeMagicDamage(30);
+        check("관짝지기: 피해 30을 받으면 풀어 준다", bc.getAllies().stream().noneMatch(PartyMember::isStunned));
+
+        EliteMob tower = new EliteMob(EliteMob.Kind.WATCHTOWER);
+        NormalMob shooter = new NormalMob(NormalMob.Kind.SENTRY);
+        Battle bt = battle(shooter, tower);
+        turn(tower, bt);
+        PartyMember marked = bt.getAllies().stream()
+                .filter(p -> p.getEffects().has(StatusEffect.Type.MARK)).findFirst().orElse(null);
+        check("감시탑: 표적을 지정하면 다른 적도 표적을 노린다", marked != null && shooter.intentTarget(bt.getAllies()) == marked);
+        tower.takeDamage(500);
+        check("감시탑: 부수면 표적이 풀린다", bt.getAllies().stream().noneMatch(p -> p.getEffects().has(StatusEffect.Type.MARK)));
+
+        // --- 5층 보스: 시체 공성추 ---
+        CorpseRam ram = new CorpseRam();
+        Battle br = battle(ram);
+        turn(ram, br);
+        check("공성추: 첫 턴에 방어도를 15 보강한다", ram.getArmor() == 35);
+        check("공성추: 돌진 준비 턴에는 아군 전체 8", ram.intentType() == Monster.Intent.ATTACK_ALL && ram.intentDamage() == 8);
+        turn(ram, br);
+        check("공성추: 준비 뒤에는 아군 전체 35 돌진 예고", ram.intentType() == Monster.Intent.ATTACK_ALL && ram.intentDamage() == 35);
+        ram.takeMagicDamage(69);
+        check("공성추: 저지 목표에 모자라면 돌진이 유지된다", !ram.isStunned() && ram.intentType() == Monster.Intent.ATTACK_ALL);
+        ram.takeMagicDamage(1);
+        check("공성추: 70 피해로 저지하면 행동 불가", ram.isStunned() && ram.intentType() == Monster.Intent.ATTACK);
+        ram.takeMagicDamage(200);
+        check("공성추: 체력이 절반 아래면 피해 +30%", ram.intentDamage() == 26);
+
+        // --- 10층 보스: 광신도 집행자 + 이단 심문관 ---
+        ZealotEnforcer zealot = new ZealotEnforcer();
+        Inquisitor judge = new Inquisitor();
+        Battle bz = battle(zealot, judge);
+        zealot.onBattleStart(bz);
+        judge.onBattleStart(bz);
+        check("심문관: 첫 행동은 아군 전체 14", judge.intentType() == Monster.Intent.ATTACK_ALL && judge.intentDamage() == 14);
+        judge.takeMagicDamage(1000);
+        check("집행자: 심문관이 쓰러지면 피해 +50%", zealot.intentDamage() == 36);
+
+        ZealotEnforcer zealot2 = new ZealotEnforcer();
+        Inquisitor judge2 = new Inquisitor();
+        Battle bj = battle(zealot2, judge2);
+        judge2.onBattleStart(bj);
+        turn(judge2, bj);
+        zealot2.takeMagicDamage(1000);
+        check("심문관: 집행자가 쓰러지면 매 턴 아군 전체 21",
+                judge2.intentType() == Monster.Intent.ATTACK_ALL && judge2.intentDamage() == 21);
+
+        for (boolean attacks : new boolean[] { true, false })
+        {
+            BattleSession court = BattleSessionTest.sessionRoll(BattleSessionTest.party(),
+                    BattleSessionTest.mobs(new ZealotEnforcer(), new Inquisitor()), 0.99);
+            PartyMember accused = court.current();
+            accused.receiveEffect(new StatusEffect(StatusEffect.Type.SENTENCE, 30, 1));
+            int whole = accused.getHealthPoint() + accused.getArmor();
+            if (attacks)
+            {
+                court.basicAttack();
+            }
+            else
+            {
+                court.skipTurn();
+            }
+            check(attacks ? "선고: 공격하면 30 피해" : "선고: 턴을 넘기면 무사",
+                    accused.getHealthPoint() + accused.getArmor() == whole - (attacks ? 30 : 0)
+                            && !accused.getEffects().has(StatusEffect.Type.SENTENCE));
+        }
+
+        // --- 15층 최종 보스: 피의 군주 ---
+        FinalBoss lord = new FinalBoss();
+        Battle bl = new Battle(BattleSessionTest.party(), new java.util.ArrayList<Combatant>(List.of(lord)));
+        lord.onBattleStart(bl);
+        lord.takeMagicDamage(1000);
+        check("군주: 1페이즈가 끝나면 체력 400으로 부활", lord.isSecondPhase() && lord.getHealth() == 400
+                && lord.intentType() == Monster.Intent.SUMMON);
+        turn(lord, bl);
+        Monster summoned = (Monster) bl.getEnemies().get(0);
+        check("군주: 전열 정예를 맨 앞에 부른다", bl.getEnemies().size() == 2 && summoned instanceof EliteMob
+                && ((EliteMob) summoned).getKind().isFront());
+        check("군주: 2페이즈 흡혈 참격 48", lord.intentDamage() == 48);
+        lord.takeMagicDamage(200);
+        turn(lord, bl);
+        turn(lord, bl);
+        check("군주: 선고 뒤에는 폭발 42 (저지 가능)", lord.intentType() == Monster.Intent.ATTACK_ALL && lord.intentDamage() == 42);
+        int lordHp = lord.getHealth();
+        int servantHp = summoned.getHealth();
+        turn(lord, bl);
+        check("군주: 세 번째 차례에 정예를 삼켜 회복", summoned.isDead() && lord.getHealth() == Math.min(400, lordHp + servantHp));
+
+        FinalBoss last = new FinalBoss();
+        Battle bf = new Battle(BattleSessionTest.party(), new java.util.ArrayList<Combatant>(List.of(last)));
+        last.onBattleStart(bf);
+        last.takeMagicDamage(1000);
+        turn(last, bf);
+        last.takeMagicDamage(1000);
+        check("군주: 쓰러지면 부하도 함께 쓰러진다", bf.getEnemies().stream().allMatch(Combatant::isDead));
+
+        // --- 고른 적을 기본 공격 ---
+        BattleSession pick = BattleSessionTest.sessionRoll(BattleSessionTest.party(), BattleSessionTest.mobs(
+                new NormalMob(NormalMob.Kind.SENTRY), new NormalMob(NormalMob.Kind.CHOIR)), 0.99);
+        pick.basicAttack(pick.getMonsters().get(1));
+        check("기본 공격: 뒤에 선 적을 골라 때린다",
+                pick.getMonsters().get(1).getHealth() < 50 && pick.getMonsters().get(0).getHealth() == 60);
+
         // --- 모든 종류가 전투를 끝까지 치를 수 있다 (예외 없이, 서로 이름이 달라야 한다) ---
         for (EliteMob.Kind kind : EliteMob.Kind.values())
         {

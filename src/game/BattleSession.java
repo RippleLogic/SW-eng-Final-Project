@@ -136,25 +136,36 @@ public class BattleSession
 
     /* ---- 아군 행동 ---- */
 
+    /* 맨 앞의 적을 기본 공격한다 */
     public void basicAttack()
     {
+        basicAttack(battle.frontEnemy());
+    }
+
+    /* 고른 적을 기본 공격한다. 살아 있는 적이 아니면 IllegalArgumentException */
+    public void basicAttack(Combatant target)
+    {
         PartyMember m = requireActor();
-        Combatant target = battle.frontEnemy();
+        if (target == null || target.isDead() || !battle.getEnemies().contains(target))
+        {
+            throw new IllegalArgumentException("고를 수 없는 대상이다: 기본 공격");
+        }
         int damage = m.damageOn(target, m.getStrength());
         tracked(event(BattleEvent.Type.BASIC_ATTACK, m.getName(), target.getName(), null, damage, 0, 0), () ->
         {
             target.takeDamage(damage);
             m.onDamageDealt(target);
         });
-        finishAction(() -> tryCombinedAttack(m, damage));
+        punishSentence(m);
+        finishAction(() -> tryCombinedAttack(m, target, damage));
     }
 
     /* 합동공격: 아군이 기본 공격을 끝내면, 민첩 아군이 자신의 확률(getCombinedChance)로 같은 적을 함께 공격한다.
        아군 한 사이클(한 라운드)에 한 번만 일어나고, 민첩 아군 자신의 공격에는 판정하지 않는다.
        발동해도 아군의 행동 순서는 그대로 이어진다. */
-    private void tryCombinedAttack(PartyMember attacker, int attackerDamage)
+    private void tryCombinedAttack(PartyMember attacker, Combatant attacked, int attackerDamage)
     {
-        Combatant target = battle.frontEnemy();
+        Combatant target = attacked.isDead() ? battle.frontEnemy() : attacked;
         if (combinedThisRound || target == null)
         {
             return;
@@ -210,6 +221,7 @@ public class BattleSession
         Combatant chosen = target;
         tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), chosen != null ? chosen.getName() : null,
                 skill.getName(), 0, 0, 0), () -> skill.use(m, battle, chosen));
+        punishSentence(m);
         finishAction(null);
         return true;
     }
@@ -239,6 +251,7 @@ public class BattleSession
         List<Combatant> chosen = new ArrayList<>(targets);
         tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), null, skill.getName(), 0, 0, 0),
                 () -> skill.useMulti(m, battle, chosen));
+        punishSentence(m);
         finishAction(null);
         return true;
     }
@@ -259,7 +272,18 @@ public class BattleSession
         }
         tracked(event(BattleEvent.Type.SKILL_USED, m.getName(), target.getName(), "물약 던지기(" + potion.label() + ")", 0, 0, 0),
                 () -> ((PotionMage) m).throwNext(target));
+        punishSentence(m);
         finishAction(null);
+    }
+
+    /* 선고를 받은 아군이 공격이나 스킬을 쓰면 그 대가를 치른다. 그 행동으로 전투를 이겼으면 넘어간다. */
+    private void punishSentence(PartyMember m)
+    {
+        int damage = (int) m.getEffects().total(StatusEffect.Type.SENTENCE);
+        if (damage > 0 && !m.isDead() && battle.frontEnemy() != null)
+        {
+            diffAround(() -> m.takeMagicDamage(damage));
+        }
     }
 
     public void skipTurn()
@@ -364,7 +388,8 @@ public class BattleSession
                     diffAround(m::onTurnStart);
                     return;
                 }
-                emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, m.getEffects().has(StatusEffect.Type.STUN) ? "STUN" : "FEAR", 0, 0, 0);
+                emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, m.getEffects().has(StatusEffect.Type.IMPRISON) ? "IMPRISON"
+                        : m.getEffects().has(StatusEffect.Type.STUN) ? "STUN" : "FEAR", 0, 0, 0);
                 diffAround(() -> poison(m));
                 m.endTurn();
                 diffAround(() ->            // 기절해도 마나는 차고 턴 종료 패시브(압력솥 장판)는 발동한다
@@ -433,7 +458,7 @@ public class BattleSession
     /* 중독: 행동을 마칠 때마다 중독 피해(마법 피해)를 받는다. 지속 턴은 endTurn이 줄인다. */
     private void poison(Combatant c)
     {
-        int damage = (int) c.getEffects().total(StatusEffect.Type.POISON);
+        int damage = (int) (c.getEffects().total(StatusEffect.Type.POISON) + c.getEffects().total(StatusEffect.Type.IMPRISON));
         if (damage > 0 && !c.isDead())
         {
             c.takeMagicDamage(damage);

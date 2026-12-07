@@ -18,7 +18,7 @@ import java.util.HashMap;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
-/* 캐릭터 그림. 아군은 도형으로 그리고, 일반 몬스터는 이미지가 있으면 이미지를, 없으면 도형을 쓴다.
+/* 캐릭터 그림. 아군과 몬스터 모두 이미지가 있으면 이미지를, 없으면 도형을 쓴다.
    좌표계: 발 중앙이 (0,0), 위쪽이 -y, 오른쪽을 바라본다. (적은 호출하는 쪽에서 좌우 반전) */
 final class Figures
 {
@@ -29,6 +29,10 @@ final class Figures
     /* 그림의 대략적인 키 (좌표 단위) */
     static int heightOf(Combatant u)
     {
+        if (u instanceof PartyMember && imageOf(u) != null)
+        {
+            return u instanceof PressureTank || u instanceof Berserker ? 205 : 190;
+        }
         if (u instanceof Paladin)
         {
             return 190;
@@ -64,13 +68,21 @@ final class Figures
         {
             return ((EliteMob) u).getKind().figureHeight();
         }
+        if (u instanceof BossArt && imageOf(u) != null)
+        {
+            return ((BossArt) u).figureHeight();
+        }
         return 170;
     }
 
     static void draw(Graphics2D g, Combatant u, long t)
     {
         g.setStroke(new BasicStroke(2f));
-        if (u instanceof Paladin)
+        if (u instanceof PartyMember && imageOf(u) != null)
+        {
+            picture(g, fileOf(u), imageOf(u), heightOf(u));
+        }
+        else if (u instanceof Paladin)
         {
             paladin(g);
         }
@@ -115,6 +127,10 @@ final class Figures
                 generic(g);
             }
         }
+        else if (u instanceof BossArt && imageOf(u) != null)
+        {
+            picture(g, fileOf(u), imageOf(u), heightOf(u));
+        }
         else
         {
             generic(g);
@@ -124,6 +140,17 @@ final class Figures
     /* ---- 이미지 몬스터: assets/monsters/<종류 이름>.png. 없으면 도형 그림을 쓴다 ---- */
 
     private static final File IMAGE_DIR = new File("assets/monsters");
+    /* 직업별 그림 (assets/heroes). IMAGE_DIR을 기준으로 한 경로다. */
+    private static final Map<Class<?>, String> HERO_FILES = Map.of(
+            Paladin.class, "../heroes/paladin.png",
+            Priest.class, "../heroes/guardian.png",
+            LightKnight.class, "../heroes/valkyrie.png",
+            Berserker.class, "../heroes/berserker.png",
+            PotionMage.class, "../heroes/attic_doctor.png",
+            TrapHunter.class, "../heroes/stalker.png",
+            PressureTank.class, "../heroes/abyssal.png",
+            Necromancer.class, "../heroes/cycle_lord.png",
+            Executioner.class, "../heroes/void_maw.png");
     private static final Map<String, BufferedImage> IMAGES = new HashMap<>();   // 파일 이름 -> 원본 이미지
     private static final Map<String, BufferedImage> SCALED = new HashMap<>();   // 화면 크기에 맞게 미리 줄여 둔 그림
     private static final int SCALED_LIMIT = 64;                                 // 창 크기를 계속 바꿔도 캐시가 무한히 늘지 않게
@@ -140,6 +167,12 @@ final class Figures
         {
             files.add(kind.imageFile());
         }
+        for (BossArt boss : new BossArt[] { new CorpseRam(), new ZealotEnforcer(), new Inquisitor(), new FinalBoss() })
+        {
+            files.add(boss.imageFile());
+        }
+        files.add(FinalBoss.SECOND_IMAGE);
+        files.addAll(HERO_FILES.values());
         for (String file : files)
         {
             try
@@ -166,6 +199,10 @@ final class Figures
 
     private static String fileOf(Combatant u)
     {
+        if (u instanceof PartyMember)
+        {
+            return HERO_FILES.get(u.getClass());
+        }
         if (u instanceof NormalMob)
         {
             return ((NormalMob) u).getKind().imageFile();
@@ -173,6 +210,10 @@ final class Figures
         if (u instanceof EliteMob)
         {
             return ((EliteMob) u).getKind().imageFile();
+        }
+        if (u instanceof BossArt)
+        {
+            return ((BossArt) u).imageFile();
         }
         return null;
     }

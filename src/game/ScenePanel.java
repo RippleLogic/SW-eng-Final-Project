@@ -179,10 +179,6 @@ class ScenePanel extends JPanel
                 {
                     listener.picked(u);
                 }
-                else if (aim == Skill.Target.FRONT_ENEMY && u instanceof Monster && !u.isDead())
-                {
-                    floater(u, "맨 앞의 적만", GOLD);     // 규칙상 맨 앞의 적만 고를 수 있다
-                }
             }
         });
     }
@@ -230,8 +226,6 @@ class ScenePanel extends JPanel
         }
         switch (aim)
         {
-            case FRONT_ENEMY:
-                return c == session.frontEnemy();
             case ENEMY:
             case ALL_ENEMIES:
                 return c instanceof Monster;
@@ -351,6 +345,14 @@ class ScenePanel extends JPanel
             return (int) (cx - gap - i * spacing);
         }
         i = monsters.indexOf(c);
+        if (c instanceof CorpseRam)
+        {
+            i++;            // 가로로 긴 대형 보스는 파티와 겹치지 않게 한 칸 뒤에 선다
+        }
+        else if (c instanceof BossArt)
+        {
+            return (int) (cx + gap + (0.45 + i * 1.4) * spacing);   // 덩치 큰 보스끼리는 간격을 더 벌린다
+        }
         return (int) (cx + gap + i * spacing);
     }
 
@@ -358,7 +360,8 @@ class ScenePanel extends JPanel
     {
         float s = scale();
         int h = (int) (Figures.heightOf(c) * s);
-        return new Rectangle(unitX(c) - (int) (50 * s), groundY() - h - 14, (int) (100 * s), h + 80);
+        int half = (int) ((c instanceof CorpseRam ? 175 : c instanceof BossArt ? 90 : 50) * s);     // 대형 보스는 그림 전체를 클릭할 수 있게
+        return new Rectangle(unitX(c) - half, groundY() - h - 14, half * 2, h + 80);
     }
 
     private List<Combatant> allUnits()
@@ -454,7 +457,6 @@ class ScenePanel extends JPanel
                 }
             }
             paintMotionRings(g, now);
-            paintTargetBracket(g, now);
             paintIntents(g, now);
             paintAimArrow(g, now);
             paintFloaters(g, now);
@@ -565,6 +567,20 @@ class ScenePanel extends JPanel
         g.drawImage(vignette, 0, 0, w, h, null);
     }
 
+    /* 정예 뒤에서 천천히 일렁이는 검붉은 빛 */
+    private void paintEliteAura(Graphics2D g, int x, int gy, float height, long now)
+    {
+        Graphics2D g2 = (Graphics2D) g.create();
+        double pulse = 1 + 0.06 * Math.sin(now / 330.0 + x);
+        g2.translate(x, gy - height * 0.45);
+        g2.scale(0.62 * pulse, pulse);
+        float r = height * 0.68f;
+        g2.setPaint(new RadialGradientPaint(0, 0, r, new float[] { 0f, 0.55f, 1f },
+                new Color[] { new Color(215, 35, 30, 170), new Color(150, 15, 40, 105), new Color(90, 0, 30, 0) }));
+        g2.fill(new Ellipse2D.Float(-r, -r, r * 2, r * 2));
+        g2.dispose();
+    }
+
     private void paintUnit(Graphics2D g, Combatant c, long now)
     {
         boolean ally = c instanceof PartyMember;
@@ -585,6 +601,12 @@ class ScenePanel extends JPanel
         // 그림자
         g.setColor(new Color(0, 0, 0, 120));
         g.fillOval(fx - (int) (42 * s), gy - (int) (7 * s), (int) (84 * s), (int) (15 * s));
+
+        boolean elite = c instanceof Monster && ((Monster) c).getGrade() == Monster.Grade.ELITE;
+        if (elite && !dead)
+        {
+            paintEliteAura(g, fx, gy, Figures.heightOf(c) * s, now);
+        }
 
         // 강조 조명 / 대상 선택 링
         if (active)
@@ -779,8 +801,10 @@ class ScenePanel extends JPanel
         int bx = x - bw / 2;
         int y = gy + 14;
         g.setFont(UI_BOLD);
-        drawShadowed(g, dead ? c.getName() + " (쓰러짐)" : c.getName(), x, y + 11,
-                dead ? new Color(0x777777) : (active ? GOLD : PARCH));
+        boolean elite = c instanceof Monster && ((Monster) c).getGrade() == Monster.Grade.ELITE;
+        String name = elite ? "◆ " + c.getName() : c.getName();
+        drawShadowed(g, dead ? name + " (쓰러짐)" : name, x, y + 11,
+                dead ? new Color(0x777777) : (elite ? new Color(0xFFA030) : active ? GOLD : PARCH));
         if (dead)
         {
             return;
@@ -822,7 +846,7 @@ class ScenePanel extends JPanel
             g.setColor(bad ? new Color(0xD65A4A) : new Color(0x6FCF7C));
             g.drawRoundRect(ix, y, iconW, 16, 5, 5);
             g.setFont(NUM);
-            String t = shortName(e.getType()) + e.getTurnsLeft();
+            String t = shortName(e.getType()) + (e.getType() == StatusEffect.Type.MARK ? "" : e.getTurnsLeft());
             FontMetrics fm = g.getFontMetrics();
             g.setColor(Color.WHITE);
             g.drawString(t, ix + (iconW - fm.stringWidth(t)) / 2, y + 12);
@@ -843,6 +867,9 @@ class ScenePanel extends JPanel
             case BAIT:            return "미";
             case FEAR:            return "포";
             case UNTARGETABLE:    return "은";
+            case IMPRISON:        return "감";
+            case MARK:            return "표";
+            case SENTENCE:        return "선";
             case TRAP:            return "덫";
             default:              return "강";
         }
@@ -871,36 +898,6 @@ class ScenePanel extends JPanel
         g.drawString(text, tx + 1, baseline + 1);
         g.setColor(color);
         g.drawString(text, tx, baseline);
-    }
-
-    private void paintTargetBracket(Graphics2D g, long now)
-    {
-        if (session.getPhase() != BattleSession.Phase.PLAYER || aim != null)
-        {
-            return;
-        }
-        Combatant front = session.frontEnemy();
-        if (front == null)
-        {
-            return;
-        }
-        Rectangle b = bounds(front);
-        int pad = 6 + (int) (3 * Math.sin(now / 200.0));
-        int x1 = b.x - pad;
-        int y1 = b.y - pad;
-        int x2 = b.x + b.width + pad;
-        int y2 = b.y + b.height - 66 + pad;
-        int len = 20;
-        g.setColor(new Color(0xD64532));
-        g.setStroke(new BasicStroke(3f));
-        g.drawLine(x1, y1, x1 + len, y1);
-        g.drawLine(x1, y1, x1, y1 + len);
-        g.drawLine(x2, y1, x2 - len, y1);
-        g.drawLine(x2, y1, x2, y1 + len);
-        g.drawLine(x1, y2, x1 + len, y2);
-        g.drawLine(x1, y2, x1, y2 - len);
-        g.drawLine(x2, y2, x2 - len, y2);
-        g.drawLine(x2, y2, x2, y2 - len);
     }
 
     /* 행동하는 아군에서 포인터까지 포물선 화살표. 고를 수 있는 대상 위에 있으면 대상에 달라붙고 색이 진해진다. */

@@ -19,6 +19,7 @@ public abstract class Monster extends GameCharacter implements Combatant
     {
         ATTACK,           // 전열 공격
         ATTACK_WEAKEST,   // 체력이 가장 낮은 파티원 공격
+        ATTACK_ALL,       // 파티 전체 공격
         HEAVY_ATTACK,     // 전열 강타
         CHARGE,           // 힘 모으기 (다음에 강타)
         SUMMON,           // 소환
@@ -31,16 +32,19 @@ public abstract class Monster extends GameCharacter implements Combatant
 
         public boolean isAttack()
         {
-            return this == ATTACK || this == ATTACK_WEAKEST || this == HEAVY_ATTACK || this == SNIPE;
+            return this == ATTACK || this == ATTACK_WEAKEST || this == ATTACK_ALL || this == HEAVY_ATTACK || this == SNIPE;
         }
     }
 
     private final Grade grade;
-    private final int maxHealth;
+    private int maxHealth;
     private int maxArmor;
     private int attack;
     private int armor;
     private Monster protector = null;   // 나 대신 피해를 받아 주는 아군 몬스터
+
+    private static final double BANNER_DAMAGE_UP = 0.25;
+    private Monster banner = null;       // 살아 있는 동안 내 피해를 올려 주는 깃발 기수
 
     private final Effects effects = new Effects();
     private Battle acting = null;        // 지금 행동 중인 전투 (미끼가 공격을 가로챌 때 쓴다)
@@ -77,6 +81,8 @@ public abstract class Monster extends GameCharacter implements Combatant
                 return "공격 " + intentDamage();
             case ATTACK_WEAKEST:
                 return "약한 아군 공격 " + intentDamage();
+            case ATTACK_ALL:
+                return "전체 공격 " + intentDamage();
             case HEAVY_ATTACK:
                 return "강타 " + intentDamage();
             case CHARGE:
@@ -110,6 +116,12 @@ public abstract class Monster extends GameCharacter implements Combatant
         return damageOf(heavy ? (int) (attack * heavyMultiplier()) : attack);
     }
 
+    /* 머리 위 예고에 덧붙일 말. 없으면 null */
+    public String intentNote()
+    {
+        return null;
+    }
+
     /* 강타의 공격력 배율 */
     protected double heavyMultiplier()
     {
@@ -119,9 +131,9 @@ public abstract class Monster extends GameCharacter implements Combatant
     /* 다음 공격이 지금 노리는 파티원. 공격이 아니거나 대상이 없으면 null */
     public PartyMember intentTarget(List<PartyMember> allies)
     {
-        if (intentType().isAttack() && baitHolder(allies) != null)
+        if (intentType().isAttack() && intentType() != Intent.ATTACK_ALL && forcedTarget(allies) != null)
         {
-            return baitHolder(allies);
+            return forcedTarget(allies);
         }
         switch (intentType())
         {
@@ -186,6 +198,24 @@ public abstract class Monster extends GameCharacter implements Combatant
         }
     }
 
+    /* 단일 공격이 반드시 향해야 하는 아군: 미끼를 지닌 아군, 없으면 감시탑의 표적. 둘 다 없으면 null */
+    private static PartyMember forcedTarget(List<PartyMember> allies)
+    {
+        PartyMember bait = baitHolder(allies);
+        if (bait != null)
+        {
+            return bait;
+        }
+        for (PartyMember p : allies)
+        {
+            if (targetable(p) && p.getEffects().has(StatusEffect.Type.MARK))
+            {
+                return p;
+            }
+        }
+        return null;
+    }
+
     /* 미끼를 지닌 살아 있는 아군. 없으면 null */
     private static PartyMember baitHolder(List<PartyMember> allies)
     {
@@ -211,7 +241,8 @@ public abstract class Monster extends GameCharacter implements Combatant
     public int damageOf(int base)
     {
         double rate = 1 + effects.total(StatusEffect.Type.DAMAGE_UP)
-                        - effects.total(StatusEffect.Type.ATTACK_DOWN);
+                        - effects.total(StatusEffect.Type.ATTACK_DOWN)
+                        + (banner != null && !banner.isDead() ? BANNER_DAMAGE_UP : 0);
         return (int) (base * Math.max(0, rate));
     }
 
@@ -230,7 +261,32 @@ public abstract class Monster extends GameCharacter implements Combatant
             damage = damage * 40 / 100;
             baitHit = true;
         }
+        else if (acting != null && forcedTarget(acting.getAllies()) != null)
+        {
+            target = forcedTarget(acting.getAllies());   // 감시탑의 표적에게 집중한다
+        }
         target.takeDamage(damage);
+    }
+
+    /* 살아 있는 파티원 모두를 한 번씩 공격하고, 실제로 깎은 방어도와 체력의 합을 돌려준다.
+       전체 공격이라 미끼, 표적, 지정 불가의 영향을 받지 않는다. */
+    protected int strikeAll(Battle battle, double multiplier)
+    {
+        if (effects.consume(StatusEffect.Type.ATTACK_NULLIFY))
+        {
+            return 0;
+        }
+        int dealt = 0;
+        for (PartyMember p : battle.getAllies())
+        {
+            if (!p.isDead())
+            {
+                int before = p.getHealthPoint() + p.getArmor() + p.getTempArmor();
+                p.takeDamage(damageOf((int) (attack * multiplier)));
+                dealt += before - Math.max(0, p.getHealthPoint()) - p.getArmor() - p.getTempArmor();
+            }
+        }
+        return dealt;
     }
 
     /* 가장 앞에 있는 살아 있는 파티원. 없으면 null */
@@ -315,9 +371,13 @@ public abstract class Monster extends GameCharacter implements Combatant
         int absorbed = Math.min(armor, amount);
         armor -= absorbed;
         int overflow = amount - absorbed;
-        if (overflow > 0)
+        if (overflow > 0 && !isDead())
         {
             setHealthPoint(Math.max(0, getHealthPoint() - overflow));
+            if (isDead())
+            {
+                onDeath();
+            }
         }
         return overflow;
     }
@@ -325,6 +385,24 @@ public abstract class Monster extends GameCharacter implements Combatant
     /* 직접 피격당했을 때 호출 (대신 맞아 주는 경우는 호출되지 않는다). 피격에 반응하는 몬스터가 오버라이딩한다. */
     protected void onHit(int amount)
     {
+    }
+
+    /* 새 체력으로 다시 일어선다 (보스의 페이즈 전환). 방어도는 사라진다. */
+    protected void revive(int health)
+    {
+        maxHealth = health;
+        armor = 0;
+        setHealthPoint(health);
+    }
+
+    /* 피해를 받아 쓰러진 순간 한 번 호출. 걸어 둔 효과를 거두는 몬스터가 오버라이딩한다. */
+    protected void onDeath()
+    {
+    }
+
+    void setBanner(Monster bearer)
+    {
+        this.banner = bearer;
     }
 
     /* guardian이 이 몬스터 대신 피해를 받는다 */

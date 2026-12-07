@@ -216,7 +216,7 @@ public class GameWindow extends JFrame
                 "지도에서 길을 골라 올라가며 15층의 보스를 쓰러뜨리면 클리어입니다.\n"
                 + "● 일반, ◆ 정예, ★ 보스, ✚ 이벤트. 체력은 다음 층으로 이어지고, 방어도와 마나는 전투가 끝나면 가득 찹니다.\n이벤트 칸은 보스 바로 아래 층에 있고, 들어가면 상점과 여관 중 하나를 고릅니다. 전투 대신 이벤트 칸으로 길을 짤 수 있습니다. 여관은 모든 팀원의 체력을 25% 회복하고 피로도를 없앱니다.\n전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다. 정예는 B등급, 보스는 A등급까지의 장비가 반드시 나옵니다. 상점에서 골드로 장비를 삽니다.\n\n"
                 + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
-                + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (기본 공격은 맨 앞의 적만, Esc / 우클릭: 취소)\n"
+                + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (어느 적이든 고를 수 있습니다, Esc / 우클릭: 취소)\n"
                 + "성기사가 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
                 + "합동 공격: 아군이 공격하면 민첩 직업(발키리 등)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
                 + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
@@ -398,6 +398,11 @@ public class GameWindow extends JFrame
                     scene.attack(m, victim, 0);
                     text += "  →  " + victim.getName();
                 }
+                else if (m.intentType() == Monster.Intent.ATTACK_ALL)
+                {
+                    scene.cast(m, alive(session.getAllies()), enemyColor, 0);
+                    text += "  →  아군 전체";
+                }
                 else
                 {
                     Color c = m.intentType() == Monster.Intent.HEAL ? new Color(0x6FE07C)
@@ -409,6 +414,7 @@ public class GameWindow extends JFrame
             }
             case TURN_SKIPPED:
                 scene.announce("TRAP".equals(e.getDetail()) ? e.getActor() + "  덫에 걸림  —  공격이 취소된다"
+                        : "IMPRISON".equals(e.getDetail()) ? e.getActor() + "  감금  —  행동하지 못한다"
                         : "FEAR".equals(e.getDetail()) ? e.getActor() + "  공포  —  행동하지 못한다"
                         : e.getActor() + "  기절  —  행동하지 못한다", new Color(0x9A9A9A));
                 break;
@@ -496,8 +502,7 @@ public class GameWindow extends JFrame
     /* 행동을 고르면 화살표가 포인터를 따라다니고, 대상을 클릭하면 action이 실행된다 */
     private void aim(Skill.Target kind, String actionName, Consumer<Combatant> action)
     {
-        String who = kind == Skill.Target.FRONT_ENEMY ? "맨 앞의 적을 클릭하세요"
-                : kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
+        String who = kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
                 : kind == Skill.Target.ALL_ENEMIES ? "적을 클릭하세요 (적 전체에게 적용)"
                 : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요"
                 : kind == Skill.Target.SELF ? "자신을 클릭하세요"
@@ -681,7 +686,6 @@ public class GameWindow extends JFrame
         }
         else
         {
-            Combatant front = session.frontEnemy();
             PotionMage.Potion potion = m instanceof PotionMage ? ((PotionMage) m).nextPotion() : null;
             if (potion != null)
             {
@@ -693,9 +697,9 @@ public class GameWindow extends JFrame
             }
             else
             {
-                addButton(new SkillButton("공격", "-> " + (front != null ? front.getName() : "-"),
-                        new Color(0xB5322B), true, "선두 적을 공격한다 (힘만큼 피해)",
-                        () -> aim(Skill.Target.FRONT_ENEMY, "공격", target -> perform(session::basicAttack))));
+                addButton(new SkillButton("공격", "적 선택",
+                        new Color(0xB5322B), true, "고른 적을 공격한다 (힘만큼 피해)",
+                        () -> aim(Skill.Target.ENEMY, "공격", target -> perform(() -> session.basicAttack(target)))));
             }
             for (Skill s : m.getSkills())
             {
@@ -706,7 +710,9 @@ public class GameWindow extends JFrame
                 addButton(new SkillButton(s.getName(), sub, GOLD_DIM, ok, tip, () -> onSkill(s)));
             }
             skillBar.add(Box.createHorizontalStrut(8));
-            addButton(new SkillButton("턴 넘기기", "", new Color(0x666666), true, "아무것도 하지 않고 턴을 넘긴다",
+            int sentence = (int) m.getEffects().total(StatusEffect.Type.SENTENCE);
+            addButton(new SkillButton("턴 넘기기", sentence > 0 ? "선고 회피" : "", new Color(sentence > 0 ? 0xE0A030 : 0x666666), true,
+                    sentence > 0 ? "선고를 받았다! 공격이나 스킬을 쓰면 " + sentence + " 피해. 턴을 넘기면 무사하다" : "아무것도 하지 않고 턴을 넘긴다",
                     () -> perform(session::skipTurn)));
         }
         skillBar.revalidate();

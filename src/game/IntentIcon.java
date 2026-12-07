@@ -73,6 +73,10 @@ final class IntentIcon
 
         g.setFont(LABEL);
         String label = label(type, attack ? m.intentTarget(allies) : null);
+        if (type != null && m.intentNote() != null)
+        {
+            label += "  " + m.intentNote();
+        }
         text(g, label, cx - g.getFontMetrics().stringWidth(label) / 2, cy + 34, color);
         g.dispose();
     }
@@ -92,6 +96,7 @@ final class IntentIcon
         {
             case ATTACK:
             case ATTACK_WEAKEST:
+            case ATTACK_ALL:
             case HEAVY_ATTACK:
             case SNIPE:
                 return ATTACK;
@@ -124,6 +129,8 @@ final class IntentIcon
                 return "공격" + to;
             case ATTACK_WEAKEST:
                 return "약점 노림" + to;
+            case ATTACK_ALL:
+                return "전체 공격";
             case HEAVY_ATTACK:
                 return "강타" + to;
             case CHARGE:
@@ -160,6 +167,7 @@ final class IntentIcon
             case ATTACK:
                 sword(g, color, x, y);
                 break;
+            case ATTACK_ALL:
             case HEAVY_ATTACK:      // 칼 두 자루를 엇갈려 그린다
                 sword(g, color, x, y);
                 Graphics2D mirror = (Graphics2D) g.create();

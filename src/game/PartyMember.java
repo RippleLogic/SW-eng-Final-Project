@@ -215,7 +215,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     public boolean isStunned()
     {
-        return effects.has(StatusEffect.Type.STUN) || effects.has(StatusEffect.Type.FEAR);   // 공포는 기절과 같은 효과다
+        return effects.has(StatusEffect.Type.STUN) || effects.has(StatusEffect.Type.FEAR)   // 공포는 기절과 같은 효과다
+                || effects.has(StatusEffect.Type.IMPRISON);
     }
 
     /* ---- 턴 진행: 전투 진행 코드가 이 파티원의 행동이 끝날 때 호출한다 ---- */
