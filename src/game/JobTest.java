@@ -98,6 +98,14 @@ public class JobTest
         battle = new Battle(allies, enemies);
     }
 
+    /* 쓰러진 적 (영혼 획득 확인용) */
+    static Monster a_deadMob()
+    {
+        Monster m = new BattleSessionTest.Mob1();
+        m.takeDamage(1000);
+        return m;
+    }
+
     static boolean near(double a, double b)
     {
         return Math.abs(a - b) < 1e-9;
@@ -261,8 +269,8 @@ public class JobTest
         PartyMember[] fresh = { new Berserker("a"), new PotionMage("b"), new TrapHunter("c"),
                                 new PressureTank("d"), new Necromancer("e"), new Executioner("f") };
         int[][] stats = { { 200, 0, 0, 10, 0, 5 }, { 50, 40, 150, 0, 150, 30 }, { 70, 30, 100, 40, 20, 50 },
-                          { 100, 50, 150, 10, 30, 0 }, { 70, 0, 300, 10, 150, 10 }, { 50, 30, 70, 30, 60, 60 } };
-        int[] skillCount = { 3, 3, 3, 3, 2, 0 };   // 공허 아귀는 스킬을 아직 정하지 않았고, 네크로는 2개만 있다
+                          { 100, 50, 150, 10, 30, 0 }, { 70, 0, 300, 10, 70, 10 }, { 50, 30, 70, 30, 60, 60 } };
+        int[] skillCount = { 3, 3, 3, 3, 3, 3 };
         for (int i = 0; i < fresh.length; i++)
         {
             PartyMember m = fresh[i];
@@ -403,15 +411,60 @@ public class JobTest
         tk.setMana(150);
         check("공허 물결: 범위 3이면 더 못 늘린다", !expand.canUse(tk));
 
-        // --- 네크로 ---
-        tk.setHealthPoint(20);
-        nc.getSkills().get(0).use(nc, nb, tk);
-        check("생명력 전이: 마나 50으로 체력 50 회복", tk.getHealthPoint() == 70 && nc.getMana() == 250);
+        // --- 순환의 군주 ---
         a.hp = 1000;
-        nc.getSkills().get(1).use(nc, nb, a);
-        check("마력 방출: 현재 마나 30%(75)를 피해로", a.hp == 925 && nc.getMana() == 175);
-        nc.setMana(0);
-        check("마력 방출: 마나가 없으면 사용 불가", !nc.getSkills().get(1).canUse(nc));
+        nc.setMana(100);
+        nc.getSkills().get(0).use(nc, nb, a);
+        check("생명력 전환: 마나 소모 없이 지능 70의 50%(35) 마법 피해, 피해의 40%(14) 마나 회복", a.hp == 965 && nc.getMana() == 114);
+        check("생명력 전환: 쿨타임 2턴", nc.getSkills().get(0).getCooldownLeft() == 3);
+        nc.endBattle();
+        tk.setHealthPoint(60);
+        nc.getSkills().get(0).use(nc, nb, tk);
+        check("생명력 전환: 아군에게도 쓸 수 있고 같은 피해 (방어도가 먼저 흡수)", tk.getHealthPoint() == 60 && tk.getArmor() == 15);
+        nc.endBattle();
+        for (int i = 0; i < 14; i++)
+        {
+            nc.onEnemyDied(a_deadMob());
+        }
+        check("수확: 영혼 14개까지는 지능이 그대로", nc.getSouls() == 14 && nc.getIntelligence() == 70 && "영혼 14".equals(nc.getExtraStat()));
+        nc.onEnemyDied(a_deadMob());
+        check("수확: 영혼이 15개 모이면 지능 +20", nc.getSouls() == 15 && nc.getIntelligence() == 90);
+        for (int i = 0; i < 15; i++)
+        {
+            nc.onEnemyDied(a_deadMob());
+        }
+        check("수확: 15개마다 +20씩 쌓인다 (영혼 30개 = +40)", nc.getIntelligence() == 110);
+        nc.endBattle();
+        check("수확: 영혼은 전투가 끝나도 남는다", nc.getSouls() == 30 && nc.getIntelligence() == 110);
+        a.hp = 1000;
+        nc.getSkills().get(0).use(nc, nb, a);
+        check("수확: 늘어난 지능이 스킬에 반영된다 (110의 50% = 55)", a.hp == 945);
+
+        // 순환의 파도: 내 앞의 아군(나 포함)과 모든 적에게 닿는다
+        Paladin wavePal = new Paladin("앞 아군");
+        Necromancer waveNc = new Necromancer("군주");
+        Priest wavePriest = new Priest("뒤 아군");
+        Dummy w1 = new Dummy("적1", 500, 0);
+        Dummy w2 = new Dummy("적2", 500, 0);
+        Battle wb = new Battle(new ArrayList<>(List.of(wavePal, waveNc, wavePriest)), new ArrayList<>(List.of(w1, w2)));
+        wb.start();
+        wavePal.setHealthPoint(5);        // 체력 5 < 자기 지능 10: 지능만큼(10) 회복, 최대 체력 10까지
+        waveNc.setHealthPoint(30);        // 체력 30 < 지능 70: 70 회복, 최대 체력 70까지
+        wavePriest.setHealthPoint(5);     // 뒤에 있는 아군에게는 닿지 않는다
+        check("순환의 파도: 마나 100, 쿨타임 4", waveNc.getSkills().get(1).use(waveNc, wb, null) && waveNc.getMana() == 200);
+        check("순환의 파도: 앞의 아군과 본인은 체력이 지능보다 낮으면 회복 (최대 체력 초과 불가)",
+                wavePal.getHealthPoint() == 10 && waveNc.getHealthPoint() == 70);
+        check("순환의 파도: 뒤에 있는 아군에게는 닿지 않는다", wavePriest.getHealthPoint() == 5);
+        check("순환의 파도: 모든 적에게 지능 70의 60%(42) 마법 피해", w1.hp == 458 && w2.hp == 458);
+        wavePal.setHealthPoint(10);
+        waveNc.endBattle();
+        waveNc.getSkills().get(1).use(waveNc, wb, null);
+        check("순환의 파도: 체력이 지능 이상이면 회복하지 않는다 (체력 10, 지능 10)", wavePal.getHealthPoint() == 10);
+        waveNc.endBattle();
+        waveNc.getSkills().get(2).use(waveNc, wb, w1);
+        check("노화: 마나 70, 지능의 30%(21) 마법 피해와 공격력 -60% 2턴",
+                w1.hp == 458 - 42 - 21 && near(w1.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.6)
+                && w1.getEffects().getAll().get(0).getTurnsLeft() == 2);
 
         // --- 다락방 의사 ---
         PotionMage dr = new PotionMage("의사");
@@ -529,15 +582,71 @@ public class JobTest
         check("공포 감지: 남은 체력+방어도(" + remain + ")가 합계 55의 30%(16.5)를 넘으면 힘이 오르지 않는다", remain > 16 && ex.getStrength() == 30);
         armoredFoe.takeDamage(1000);
         ex.onDamageDealt(armoredFoe);
-        check("공포 감지: 30% 이하로 떨어지면 힘 +20", ex.getStrength() == 50);
+        check("공포 감지: 30% 이하로 떨어지면 힘 +30", ex.getStrength() == 60);
         ex.onDamageDealt(armoredFoe);
-        check("공포 감지: 같은 적으로는 한 번만", ex.getStrength() == 50);
+        check("공포 감지: 같은 적으로는 한 번만", ex.getStrength() == 60);
         BattleSessionTest.Mob2 second = new BattleSessionTest.Mob2();      // 체력 20, 방어도 0
         second.takeDamage(14);                                              // 남은 6 = 30%
         ex.onDamageDealt(second);
-        check("공포 감지: 정확히 30%도 해당, 적마다 쌓인다 (+20 더)", ex.getStrength() == 70);
+        check("공포 감지: 정확히 30%도 해당, 적마다 쌓인다 (+30 더)", ex.getStrength() == 90);
         ex.endBattle();
         check("공포 감지: 전투가 끝나면 사라진다", ex.getStrength() == 30);
+
+        // 심연 속 미끼, 커져나가는 공포, 공허 포식
+        Executioner ex2 = new Executioner("공허 아귀");
+        Berserker baitFriend = new Berserker("아군1");
+        Paladin baitFriend2 = new Paladin("아군2");
+        Dummy f1 = new Dummy("적1", 500, 0);
+        Dummy f2 = new Dummy("적2", 500, 0);
+        Dummy f3 = new Dummy("적3", 500, 0);
+        Battle fb = new Battle(new ArrayList<>(List.of(ex2, baitFriend, baitFriend2)), new ArrayList<>(List.of(f1, f2, f3)));
+        fb.start();
+        Skill bait = ex2.getSkills().get(0);
+        check("심연 속 미끼: 마나 25, 고른 아군에게 미끼", bait.use(ex2, fb, baitFriend) && ex2.getMana() == 45
+                && baitFriend.getEffects().has(StatusEffect.Type.BAIT));
+        ex2.endBattle();
+        bait.use(ex2, fb, baitFriend2);
+        check("심연 속 미끼: 미끼는 한 번에 하나만 (아군1의 미끼가 아군2로 옮겨진다)",
+                !baitFriend.getEffects().has(StatusEffect.Type.BAIT) && baitFriend2.getEffects().has(StatusEffect.Type.BAIT));
+        check("심연 속 미끼: 미끼는 해로운 효과가 아니다 (디버프 제거 물약 등이 지우지 않는다)", !baitFriend2.getEffects().hasDebuff());
+        Battle alone = new Battle(new ArrayList<>(List.of(new Executioner("혼자"))), new ArrayList<>(List.of(f1)));
+        alone.start();
+        Executioner lonely = (Executioner) alone.getAllies().get(0);
+        check("심연 속 미끼: 미끼를 줄 아군이 없으면 사용 불가", lonely.getSkills().get(0).unusableReason(lonely).contains("아군이 없"));
+
+        ex2.endBattle();
+        f2.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        Skill spread = ex2.getSkills().get(1);
+        check("커져나가는 공포: 마나 30, 디버프에 걸린 적 양옆의 적에게 공포 1턴", spread.use(ex2, fb, null) && ex2.getMana() == 40
+                && f1.getEffects().has(StatusEffect.Type.FEAR) && f3.getEffects().has(StatusEffect.Type.FEAR)
+                && f1.getEffects().getAll().get(0).getTurnsLeft() == 1);
+        check("커져나가는 공포: 디버프에 걸린 적 자신은 공포가 늘지 않는다", f2.getEffects().getAll().size() == 1);
+        BattleSessionTest.Mob1 scared = new BattleSessionTest.Mob1();
+        scared.getEffects().add(new StatusEffect(StatusEffect.Type.FEAR, 0, 1));
+        check("공포: 기절과 같은 효과이고 해로운 효과다", scared.isStunned() && scared.getEffects().hasDebuff());
+        Paladin scaredPal = new Paladin("겁먹은 성기사");
+        scaredPal.getEffects().add(new StatusEffect(StatusEffect.Type.FEAR, 0, 1));
+        check("공포: 아군도 행동하지 못한다", scaredPal.isStunned());
+        f1.getEffects().clear();
+        f3.getEffects().clear();
+        f2.getEffects().clear();
+        f1.getEffects().add(new StatusEffect(StatusEffect.Type.POISON, 5, 2));
+        f3.hp = 0;
+        ex2.endBattle();
+        spread.use(ex2, fb, null);
+        check("커져나가는 공포: 한 번 퍼진 공포는 다시 퍼지지 않고, 쓰러진 적은 건너뛴다",
+                f2.getEffects().has(StatusEffect.Type.FEAR) && f3.getEffects().getAll().isEmpty() && !f1.getEffects().has(StatusEffect.Type.FEAR));
+        f3.hp = 500;
+
+        Dummy fv = new Dummy("표적", 1000, 0);
+        Skill devour = ex2.getSkills().get(2);
+        ex2.endBattle();
+        check("공허 포식: 디버프가 없으면 지능 60만큼 마법 피해, 마나 20", devour.use(ex2, fb, fv) && fv.hp == 940 && ex2.getMana() == 50);
+        ex2.endBattle();
+        fv.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
+        fv.getEffects().add(new StatusEffect(StatusEffect.Type.ATTACK_DOWN, 0.3, 1));
+        devour.use(ex2, fb, fv);
+        check("공허 포식: 디버프 2개면 40%씩 곱해서 60 x 1.4 x 1.4 = 117", fv.hp == 940 - 117);
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

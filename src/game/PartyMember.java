@@ -70,6 +70,11 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     {
     }
 
+    /* 적 한 명이 쓰러졌을 때(누가 쓰러뜨렸든) 살아 있는 모든 파티원에게 호출된다. 변화는 전투 기록에 남는다. */
+    public void onEnemyDied(Monster enemy)
+    {
+    }
+
     /* 이 파티원의 공격(기본 공격, 합동공격)이 target에게 피해를 준 직후 */
     public void onDamageDealt(Combatant target)
     {
@@ -209,7 +214,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     public boolean isStunned()
     {
-        return effects.has(StatusEffect.Type.STUN);
+        return effects.has(StatusEffect.Type.STUN) || effects.has(StatusEffect.Type.FEAR);   // 공포는 기절과 같은 효과다
     }
 
     /* ---- 턴 진행: 전투 진행 코드가 이 파티원의 행동이 끝날 때 호출한다 ---- */

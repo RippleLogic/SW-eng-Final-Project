@@ -67,7 +67,7 @@ class PartySelectDialog extends JDialog
             new Job("심연체", "암", "힘", () -> new PressureTank("심연체")),
             new Job("수호자", "성", "지능", () -> new Priest("수호자")),
             new Job("다락방 의사", "인간", "지능", () -> new PotionMage("다락방 의사")),
-            new Job("네크로", "암", "지능", () -> new Necromancer("네크로")),
+            new Job("순환의 군주", "암", "지능", () -> new Necromancer("순환의 군주")),
             new Job("발키리", "성", "민첩", () -> new LightKnight("발키리")),
             new Job("추격자", "인간", "민첩", () -> new TrapHunter("추격자")),
             new Job("공허 아귀", "암", "민첩", () -> new Executioner("공허 아귀")));

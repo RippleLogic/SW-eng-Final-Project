@@ -65,6 +65,20 @@ public class Effects
         list.removeIf(StatusEffect::isDebuff);
     }
 
+    /* 걸려 있는 해로운 효과의 개수 */
+    public int debuffCount()
+    {
+        int n = 0;
+        for (StatusEffect e : list)
+        {
+            if (e.isDebuff())
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /* 해로운 효과가 하나라도 걸려 있으면 true */
     public boolean hasDebuff()
     {

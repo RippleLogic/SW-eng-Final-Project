@@ -179,8 +179,10 @@ public class BattleSession
         }
         if (skill.needsTarget())
         {
+            boolean anyone = skill.getTarget() == Skill.Target.ANY;
             List<? extends Combatant> side = skill.targetsAlly() ? battle.getAllies() : battle.getEnemies();
-            if (target == null || target.isDead() || !side.contains(target))
+            boolean onSide = anyone ? battle.getAllies().contains(target) || battle.getEnemies().contains(target) : side.contains(target);
+            if (target == null || target.isDead() || !onSide || (skill.getTarget() == Skill.Target.OTHER_ALLY && target == m))
             {
                 throw new IllegalArgumentException("고를 수 없는 대상이다: " + skill.getName());
             }
@@ -350,7 +352,7 @@ public class BattleSession
                     diffAround(m::onTurnStart);
                     return;
                 }
-                emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, "STUN", 0, 0, 0);
+                emit(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, m.getEffects().has(StatusEffect.Type.STUN) ? "STUN" : "FEAR", 0, 0, 0);
                 diffAround(() -> poison(m));
                 m.endTurn();
                 diffAround(() ->            // 기절해도 마나는 차고 턴 종료 패시브(압력솥 장판)는 발동한다
@@ -408,7 +410,8 @@ public class BattleSession
         lastEnemy = m;
         boolean trapped = !m.isStunned() && m.getEffects().has(StatusEffect.Type.TRAP) && m.intentType().isAttack();
         BattleEvent header = m.isStunned() || trapped
-                ? event(BattleEvent.Type.TURN_SKIPPED, m.getName(), null, m.isStunned() ? "STUN" : "TRAP", 0, 0, 0)
+                ? event(BattleEvent.Type.TURN_SKIPPED, m.getName(), null,
+                        m.isStunned() ? (m.getEffects().has(StatusEffect.Type.STUN) ? "STUN" : "FEAR") : "TRAP", 0, 0, 0)
                 : event(BattleEvent.Type.MONSTER_ACT, m.getName(), null, m.intent(), 0, 0, 0);
         tracked(header, () -> m.act(battle));
         diffAround(() -> poison(m));
@@ -541,6 +544,16 @@ public class BattleSession
             if (!(Boolean) b[4] && (Boolean) a[4])
             {
                 emit(BattleEvent.Type.UNIT_DIED, null, name, null, 0, 0, 0);
+                if (c instanceof Monster)
+                {
+                    for (PartyMember p : allies)
+                    {
+                        if (!p.isDead())
+                        {
+                            p.onEnemyDied((Monster) c);     // 수확 같은 패시브
+                        }
+                    }
+                }
             }
         }
     }

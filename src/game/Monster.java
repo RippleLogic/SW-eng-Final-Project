@@ -43,6 +43,8 @@ public abstract class Monster extends GameCharacter implements Combatant
     private Monster protector = null;   // 나 대신 피해를 받아 주는 아군 몬스터
 
     private final Effects effects = new Effects();
+    private Battle acting = null;        // 지금 행동 중인 전투 (미끼가 공격을 가로챌 때 쓴다)
+    private boolean baitHit = false;     // 이번 행동에서 미끼를 문 아군을 공격했는가
 
     protected Monster(String name, Grade grade, int health, int armor, int attack)
     {
@@ -117,6 +119,10 @@ public abstract class Monster extends GameCharacter implements Combatant
     /* 다음 공격이 지금 노리는 파티원. 공격이 아니거나 대상이 없으면 null */
     public PartyMember intentTarget(List<PartyMember> allies)
     {
+        if (intentType().isAttack() && baitHolder(allies) != null)
+        {
+            return baitHolder(allies);
+        }
         switch (intentType())
         {
             case ATTACK:
@@ -155,7 +161,42 @@ public abstract class Monster extends GameCharacter implements Combatant
                 return;
             }
         }
-        performAction(battle);
+        PartyMember bait = baitHolder(battle.getAllies());
+        acting = battle;
+        baitHit = false;
+        try
+        {
+            performAction(battle);
+        }
+        finally
+        {
+            acting = null;
+        }
+        if (bait != null)
+        {
+            // 미끼는 이 행동으로 사라진다. 미끼를 문 아군을 공격했다면 이 적은 공포에 빠진다 (이 행동의 턴 종료에 하나 줄어서 3)
+            for (PartyMember p : battle.getAllies())
+            {
+                p.getEffects().clear(StatusEffect.Type.BAIT);
+            }
+            if (baitHit)
+            {
+                effects.add(new StatusEffect(StatusEffect.Type.FEAR, 0, 3));
+            }
+        }
+    }
+
+    /* 미끼를 지닌 살아 있는 아군. 없으면 null */
+    private static PartyMember baitHolder(List<PartyMember> allies)
+    {
+        for (PartyMember p : allies)
+        {
+            if (!p.isDead() && p.getEffects().has(StatusEffect.Type.BAIT))
+            {
+                return p;
+            }
+        }
+        return null;
     }
 
     /* 행동을 마칠 때 호출 */
@@ -181,7 +222,15 @@ public abstract class Monster extends GameCharacter implements Combatant
         {
             return;
         }
-        target.takeDamage(damageOf((int) (attack * multiplier)));
+        int damage = damageOf((int) (attack * multiplier));
+        PartyMember bait = acting != null ? baitHolder(acting.getAllies()) : null;
+        if (bait != null)
+        {
+            target = bait;            // 미끼가 있으면 공격이 미끼를 지닌 아군에게 몰리고 피해는 40%만 받는다
+            damage = damage * 40 / 100;
+            baitHit = true;
+        }
+        target.takeDamage(damage);
     }
 
     /* 가장 앞에 있는 살아 있는 파티원. 없으면 null */
@@ -307,7 +356,7 @@ public abstract class Monster extends GameCharacter implements Combatant
 
     public boolean isStunned()
     {
-        return effects.has(StatusEffect.Type.STUN);
+        return effects.has(StatusEffect.Type.STUN) || effects.has(StatusEffect.Type.FEAR);   // 공포는 기절과 같은 효과다
     }
 
     /* ---- getters ---- */

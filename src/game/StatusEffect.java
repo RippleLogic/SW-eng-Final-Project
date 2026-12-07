@@ -12,7 +12,9 @@ public class StatusEffect
         DAMAGE_UP,        // 주는 피해 증가
         SKILL_BOOST,      // 스킬 피해량·회복량 증가
         POISON,           // 중독: value = 대상이 행동을 마칠 때마다 받는 마법 피해량 (비율이 아니다)
-        TRAP              // 덫 표식: 이 적이 공격하려 하면 행동이 취소되고 value만큼 물리 피해를 받고 기절한다
+        TRAP,             // 덫 표식: 이 적이 공격하려 하면 행동이 취소되고 value만큼 물리 피해를 받고 기절한다
+        BAIT,             // 미끼: 다음에 행동하는 적의 공격이 이 아군에게 몰리고, 맞으면 피해가 40%로 줄고 그 적은 공포에 빠진다
+        FEAR              // 공포: 해로운 효과(디버프). 기절과 같은 효과(다음 행동을 못 한다)이고 이름만 다르다
     }
 
     private final Type type;
@@ -53,6 +55,8 @@ public class StatusEffect
             case ATTACK_NULLIFY:  text = "공격 무효"; break;
             case POISON:          text = "중독 " + (int) value; break;
             case TRAP:            text = "덫 표식"; break;
+            case BAIT:            text = "미끼"; break;
+            case FEAR:            text = "공포"; break;
             case INTELLIGENCE_UP: text = "지능 +" + pct + "%"; break;
             case DAMAGE_UP:       text = "피해 +" + pct + "%"; break;
             default:              text = "스킬 강화 +" + pct + "%"; break;
@@ -63,7 +67,7 @@ public class StatusEffect
     public boolean isDebuff()
     {
         return type == Type.STUN || type == Type.ATTACK_DOWN || type == Type.ATTACK_NULLIFY
-                || type == Type.POISON || type == Type.TRAP;
+                || type == Type.POISON || type == Type.TRAP || type == Type.FEAR;
     }
 
     void tick()

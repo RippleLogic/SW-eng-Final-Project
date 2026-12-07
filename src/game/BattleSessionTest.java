@@ -819,9 +819,59 @@ public class BattleSessionTest
         List<PartyMember> exParty = new ArrayList<>(List.of(new Executioner("공허 아귀"), new Paladin("성기사"), new Priest("수호자")));
         BattleSession s28 = new BattleSession(exParty, mobs(new Mob2(), new Mob1()), msg -> { }, fixed(true));   // 다른 적이 남아 전투가 이어진다
         s28.basicAttack();      // 힘 30이 체력 20의 적을 쓰러뜨린다 (남은 체력 0 <= 30%)
-        check("공포 감지: 기본 공격으로 적이 30% 이하가 되면 힘 +20과 기록", exParty.get(0).getStrength() == 50
+        check("공포 감지: 기본 공격으로 적이 30% 이하가 되면 힘 +30과 기록", exParty.get(0).getStrength() == 60
                 && s28.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.PASSIVE_TRIGGERED
-                && x.getActor().equals("공허 아귀") && x.getValue() == 20));
+                && x.getActor().equals("공허 아귀") && x.getValue() == 30));
+
+        // --- 수확: 누가 쓰러뜨렸든 적이 쓰러지면 영혼을 얻는다 ---
+        List<PartyMember> soulParty = new ArrayList<>(List.of(new Paladin("성기사"), new Necromancer("순환의 군주"), new Priest("수호자")));
+        Necromancer lord = (Necromancer) soulParty.get(1);
+        BattleSession s29 = new BattleSession(soulParty, mobs(new Mob2(), new Mob1()), msg -> { }, fixed(true));
+        s29.basicAttack();      // 성기사가 체력 20의 일반몹2를 쓰러뜨린다
+        check("수확: 아군이 적을 쓰러뜨리면 영혼 1개 (기록도 남는다)", lord.getSouls() == 1
+                && s29.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.PASSIVE_TRIGGERED
+                && x.getActor().equals("순환의 군주") && x.getDetail().startsWith("영혼 획득")));
+
+        // --- 미끼: 다음에 행동하는 적의 공격이 미끼를 지닌 아군에게 몰린다 ---
+        List<PartyMember> baitParty = new ArrayList<>(List.of(new Executioner("공허 아귀"), new Paladin("성기사"), new Priest("수호자")));
+        Monster bigMob = new SturdyMob();
+        BattleSession s30 = new BattleSession(baitParty, mobs(bigMob), msg -> { }, fixed(true));
+        boolean selfBait = false;
+        try
+        {
+            s30.useSkill(s30.current().getSkills().get(0), s30.current());
+        }
+        catch (IllegalArgumentException ex4)
+        {
+            selfBait = true;
+        }
+        check("미끼: 본인에게는 던질 수 없다", selfBait && s30.current() == baitParty.get(0));
+        s30.useSkill(s30.current().getSkills().get(0), baitParty.get(2));
+        check("미끼: 적의 공격 예고가 미끼를 지닌 아군을 가리킨다", bigMob.intentTarget(baitParty) == baitParty.get(2));
+        int priestArmor = baitParty.get(2).getArmor();
+        int execHealth = baitParty.get(0).getHealthPoint();
+        s30.enemyStep();
+        check("미끼: 앞의 아군 대신 미끼를 지닌 아군이 맞고, 피해는 40%(10 -> 4, 방어도로 3)",
+                baitParty.get(2).getArmor() == priestArmor - 3 && baitParty.get(0).getHealthPoint() == execHealth);
+        check("미끼: 맞은 적은 2턴 공포, 미끼는 사라진다", bigMob.getEffects().has(StatusEffect.Type.FEAR)
+                && bigMob.getEffects().getAll().get(0).getTurnsLeft() == 2 && !baitParty.get(2).getEffects().has(StatusEffect.Type.BAIT));
+
+        // 공포에 질린 적은 기절처럼 다음 행동을 하지 못한다
+        int priestArmorAfter = baitParty.get(2).getArmor();
+        check("공포: 기절과 같은 효과 (isStunned)", bigMob.isStunned());
+        s30.skipTurn();     // 성기사
+        s30.skipTurn();     // 수호자
+        s30.skipTurn();     // 공허 아귀 (다음 라운드)
+        s30.enemyStep();
+        check("공포: 공포에 질린 적은 다음 행동을 하지 못한다 (기록 FEAR, 아군 피해 없음)",
+                s30.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.TURN_SKIPPED && "FEAR".equals(x.getDetail()))
+                && baitParty.get(2).getArmor() == priestArmorAfter && baitParty.get(1).getHealthPoint() == 10);
+
+        // --- 생명력 전환: 아군이든 적이든 고를 수 있다 ---
+        List<PartyMember> anyParty = new ArrayList<>(List.of(new Necromancer("순환의 군주"), new Paladin("성기사"), new Priest("수호자")));
+        Monster anyMob = new SturdyMob();
+        BattleSession s31 = new BattleSession(anyParty, mobs(anyMob), msg -> { }, fixed(true));
+        check("생명력 전환: 적을 고를 수 있다", s31.useSkill(s31.current().getSkills().get(0), anyMob) && anyMob.getHealth() == 165);
 
         // --- 자신 대상 스킬: 광전사의 피의 방벽 ---
         BattleSession s18 = new BattleSession(new ArrayList<>(List.of(new Berserker("광전사"), new Paladin("팔라딘"), new Priest("사제"))),

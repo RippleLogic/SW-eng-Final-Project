@@ -237,6 +237,10 @@ class ScenePanel extends JPanel
                 return c instanceof Monster;
             case SELF:
                 return c == session.current();
+            case OTHER_ALLY:
+                return c instanceof PartyMember && c != session.current();
+            case ANY:
+                return true;
             default:
                 return c instanceof PartyMember;
         }
@@ -836,6 +840,8 @@ class ScenePanel extends JPanel
             case INTELLIGENCE_UP: return "지";
             case DAMAGE_UP:       return "공";
             case POISON:          return "독";
+            case BAIT:            return "미";
+            case FEAR:            return "포";
             case TRAP:            return "덫";
             default:              return "강";
         }
@@ -915,7 +921,7 @@ class ScenePanel extends JPanel
             x1 = unitX(hoverUnit);
             y1 = groundY() - Figures.heightOf(hoverUnit) * s * 0.55;
         }
-        boolean toAllies = aim == Skill.Target.ALLY || aim == Skill.Target.ALL_ALLIES || aim == Skill.Target.SELF;
+        boolean toAllies = aim == Skill.Target.ALLY || aim == Skill.Target.ALL_ALLIES || aim == Skill.Target.SELF || aim == Skill.Target.OTHER_ALLY;
         Color base = toAllies ? new Color(110, 220, 120) : new Color(0xD64532);
         Color color = locked ? base : new Color(0xE3B74D);
 

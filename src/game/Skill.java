@@ -11,6 +11,8 @@ public abstract class Skill
         ALL_ENEMIES,    // 적 전체
         ALLY,           // 아군 한 명을 직접 고른다 (자신 포함)
         SELF,           // 사용자 자신. 대상을 고르지 않는다.
+        OTHER_ALLY,     // 사용자를 뺀 아군 한 명을 직접 고른다
+        ANY,            // 아군이든 적이든 한 명을 직접 고른다 (사용자 포함)
         ALL_ALLIES      // 아군 전체
     }
 
@@ -51,13 +53,13 @@ public abstract class Skill
     /* 아군 한 명을 골라야 하는 스킬이면 true */
     public boolean targetsAlly()
     {
-        return target == Target.ALLY;
+        return target == Target.ALLY || target == Target.OTHER_ALLY;
     }
 
     /* 적이든 아군이든 한 명을 직접 골라야 하는 스킬이면 true */
     public boolean needsTarget()
     {
-        return target == Target.ENEMY || target == Target.ALLY;
+        return target == Target.ENEMY || target == Target.ALLY || target == Target.OTHER_ALLY || target == Target.ANY;
     }
 
     /* 대상을 여러 번 골라야 하는 스킬이면 고를 대상 종류를 차례로 돌려준다 (종류는 ENEMY 또는 ALLY). 아니면 null.

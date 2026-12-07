@@ -365,6 +365,7 @@ public class GameWindow extends JFrame
             }
             case TURN_SKIPPED:
                 scene.announce("TRAP".equals(e.getDetail()) ? e.getActor() + "  덫에 걸림  —  공격이 취소된다"
+                        : "FEAR".equals(e.getDetail()) ? e.getActor() + "  공포  —  행동하지 못한다"
                         : e.getActor() + "  기절  —  행동하지 못한다", new Color(0x9A9A9A));
                 break;
             default:
@@ -455,7 +456,9 @@ public class GameWindow extends JFrame
                 : kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
                 : kind == Skill.Target.ALL_ENEMIES ? "적을 클릭하세요 (적 전체에게 적용)"
                 : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요"
-                : kind == Skill.Target.SELF ? "자신을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
+                : kind == Skill.Target.SELF ? "자신을 클릭하세요"
+                : kind == Skill.Target.OTHER_ALLY ? "본인을 뺀 아군을 클릭하세요"
+                : kind == Skill.Target.ANY ? "대상(아군 또는 적)을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
         pendingAction = action;
         scene.setTargeting(kind, "[" + actionName + "]  " + who + "   (Esc / 우클릭: 취소)");
     }
