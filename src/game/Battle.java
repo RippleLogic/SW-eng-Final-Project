@@ -66,7 +66,8 @@ public class Battle
     /* 아군이 주는 피해에 곱하는 값. 피로도 1스택에 2%씩 줄고 0 밑으로는 내려가지 않는다. */
     public double fatigueMultiplier()
     {
-        return Math.max(0, 1 - FATIGUE_REDUCTION * fatigue);
+        long percent = Math.max(0, 100 - Math.round(FATIGUE_REDUCTION * 100) * fatigue);
+        return percent / 100.0;
     }
 
     public void setPassiveListener(PassiveListener listener)

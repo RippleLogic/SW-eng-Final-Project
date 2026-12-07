@@ -208,8 +208,8 @@ class MapDialog extends JDialog
                 return null;
             }
             String kind = n.getKind() == StageMap.Kind.BOSS ? "보스 전투" : n.getKind() == StageMap.Kind.ELITE ? "정예 전투"
-                    : n.getKind() == StageMap.Kind.REST ? "정비 (전투 없음)" : "일반 전투";
-            String where = n.getKind() == StageMap.Kind.REST ? "14.5층" : n.getLevel() + "층";
+                    : n.getKind() == StageMap.Kind.EVENT ? "이벤트 (상점 또는 여관, 전투 없음)" : "일반 전투";
+            String where = n.getLabel() + "층";
             return where + " · " + kind;
         }
 
@@ -331,8 +331,8 @@ class MapDialog extends JDialog
 
         private void paintLegend(Graphics2D g, int w, int h)
         {
-            StageMap.Kind[] kinds = { StageMap.Kind.NORMAL, StageMap.Kind.ELITE, StageMap.Kind.BOSS, StageMap.Kind.REST };
-            String[] names = { "일반", "정예", "보스", "정비" };
+            StageMap.Kind[] kinds = { StageMap.Kind.NORMAL, StageMap.Kind.ELITE, StageMap.Kind.BOSS, StageMap.Kind.EVENT };
+            String[] names = { "일반", "정예", "보스", "이벤트" };
             int ly = h - 16;
             for (int i = 0; i < kinds.length; i++)
             {
@@ -360,7 +360,7 @@ class MapDialog extends JDialog
         {
             case ELITE: base = new Color(0xC0392B); break;
             case BOSS:  base = new Color(0xD98E1F); break;
-            case REST:  base = new Color(0x4FA860); break;
+            case EVENT:  base = new Color(0x4FA860); break;
             default:    base = new Color(0x9C8E6E); break;
         }
         float alpha = look == Look.FUTURE ? 0.62f : 1f;
@@ -392,7 +392,7 @@ class MapDialog extends JDialog
             case BOSS:
                 shape = star(cx, cy, r * 1.25, r * 0.55);
                 break;
-            case REST:
+            case EVENT:
                 shape = new RoundRectangle2D.Double(cx - r, cy - r, r * 2, r * 2, 8, 8);
                 break;
             default:
@@ -408,7 +408,7 @@ class MapDialog extends JDialog
         g.draw(shape);
         // 안쪽 표시
         g.setColor(new Color(0, 0, 0, 120));
-        if (kind == StageMap.Kind.REST)
+        if (kind == StageMap.Kind.EVENT)
         {
             g.setColor(Color.WHITE);
             g.setStroke(new BasicStroke(3f));

@@ -35,6 +35,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingConstants;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -60,6 +61,7 @@ public class GameWindow extends JFrame
     private BattleSession session;
     private Consumer<Combatant> pendingAction = null;     // 대상을 고르는 중이면, 고른 대상에게 할 일
     private final JLabel stageLabel = new JLabel();
+    private final JLabel goldLabel = new JLabel("", SwingConstants.CENTER);
 
     // 시작 화면과 전투 화면을 바꿔 가며 보여 준다
     private final CardLayout cards = new CardLayout();
@@ -125,6 +127,9 @@ public class GameWindow extends JFrame
         stageLabel.setForeground(GOLD);
         stageLabel.setFont(new Font("Batang", Font.BOLD, 18));
         top.add(stageLabel, BorderLayout.WEST);
+        goldLabel.setForeground(PARCH);
+        goldLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 15));
+        top.add(goldLabel, BorderLayout.CENTER);
 
         // 하단 HUD: 초상화 | 스킬바 | 로그
         skillBar.setOpaque(false);
@@ -209,14 +214,14 @@ public class GameWindow extends JFrame
     {
         JOptionPane.showMessageDialog(this,
                 "지도에서 길을 골라 올라가며 15층의 보스를 쓰러뜨리면 클리어입니다.\n"
-                + "● 일반, ◆ 정예, ★ 보스, ✚ 정비. 체력, 방어도, 마나는 다음 층으로 이어집니다.\n\n"
+                + "● 일반, ◆ 정예, ★ 보스, ✚ 이벤트. 체력은 다음 층으로 이어지고, 방어도와 마나는 전투가 끝나면 가득 찹니다.\n이벤트 칸은 보스 바로 아래 층에 있고, 들어가면 상점과 여관 중 하나를 고릅니다. 전투 대신 이벤트 칸으로 길을 짤 수 있습니다. 여관은 모든 팀원의 체력을 25% 회복하고 피로도를 없앱니다.\n전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다. 정예는 B등급, 보스는 A등급까지의 장비가 반드시 나옵니다. 상점에서 골드로 장비를 삽니다.\n\n"
                 + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
                 + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (기본 공격은 맨 앞의 적만, Esc / 우클릭: 취소)\n"
                 + "성기사가 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
                 + "합동 공격: 아군이 공격하면 민첩 직업(발키리 등)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
                 + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
                 + "전투가 끝나면 방어도와 마나가 가득 차고, 마나는 행동을 마칠 때마다 2씩 차오릅니다. 체력은 이어집니다.\n"
-                + "피로도: 스테이지를 하나 지날 때마다 1스택씩 쌓이고, 스택당 아군이 주는 피해가 2% 줄어듭니다. (15층 보스전은 -30%)\n"
+                + "피로도: 스테이지(전투와 이벤트 칸 모두)를 하나 지날 때마다 1스택씩 쌓이고, 스택당 아군이 주는 피해가 2% 줄어듭니다. 여관에서 쉬면 모두 사라집니다.\n"
                 + "상태 확인: 캐릭터 위에 마우스 올리기\n"
                 + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
                 "게임 방법", JOptionPane.PLAIN_MESSAGE);
@@ -240,6 +245,7 @@ public class GameWindow extends JFrame
         enemyTimer.stop();
         logArea.setText("");
         run = new Run(new ArrayList<>(party));
+        updateGold();
         cards.show(screens, "battle");
         chooseNext();
     }
@@ -257,17 +263,47 @@ public class GameWindow extends JFrame
                 System.exit(0);
             }
         }
-        if (node.getKind() == StageMap.Kind.REST)
+        if (node.getKind() == StageMap.Kind.EVENT)
         {
-            // 정비 내용은 아직 없다. 자리만 잡아 두고 바로 다음 선택으로 넘어간다.
-            run.enterRest(node);
-            appendLog("=== 스테이지 " + node.getLabel() + " : 정비 ===");
-            JOptionPane.showMessageDialog(this, "최종 보스 전 마지막 정비입니다.\n(정비 내용은 아직 구현 전입니다)", "정비", JOptionPane.INFORMATION_MESSAGE);
-            run.finishRest();
+            run.enterEvent(node);
+            appendLog("=== 이벤트 " + node.getLabel() + " ===");
+            eventStage();
+            run.finishEvent();
+            updateGold();
             chooseNext();
             return;
         }
         startStage(node);
+    }
+
+    /* 이벤트 칸: 상점과 여관 중 하나를 고른다. 창을 그냥 닫으면 다시 묻는다. */
+    private void eventStage()
+    {
+        String[] options = { "상점", "여관" };
+        int pick = -1;
+        while (pick < 0)
+        {
+            pick = JOptionPane.showOptionDialog(this,
+                    "이벤트입니다. 무엇을 할까요?" + '\n' + "상점: 골드로 장비를 산다" + '\n' + "여관: 모든 팀원의 체력을 25% 회복하고 피로도를 모두 없앤다 (지금 피로도 " + run.getFatigue() + ")",
+                    "이벤트", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        }
+        if (pick == 0)
+        {
+            appendLog("상점에 들어간다");
+            ShopDialog.show(this, run, run.openShop());
+        }
+        else
+        {
+            int cleared = run.stayAtInn();
+            appendLog("여관에서 쉬었다: 모든 팀원의 체력을 25% 회복" + (cleared > 0 ? ", 피로도 " + cleared + "스택 제거" : ""));
+            JOptionPane.showMessageDialog(this, "여관에서 쉬었습니다." + '\n' + "모든 팀원이 최대 체력의 25%를 회복했습니다." + '\n'
+                    + (cleared > 0 ? "피로도 " + cleared + "스택이 모두 사라졌습니다." : "사라질 피로도가 없었습니다."), "여관", JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    private void updateGold()
+    {
+        goldLabel.setText(run == null ? "" : "골드 " + run.getGold() + "   장비 " + run.getInventory().size() + "개");
     }
 
     private void startStage(StageMap.Node node)
@@ -541,6 +577,12 @@ public class GameWindow extends JFrame
             default:
                 scene.setBanner("전  멸", new Color(0xB5322B));
                 break;
+        }
+        Loot loot = run.getLastLoot();
+        if (loot != null)
+        {
+            appendLog("골드 +" + loot.gold + (loot.equipment != null ? ",  장비 획득: " + loot.equipment.getName() : ""));
+            updateGold();
         }
         refreshHud();
     }

@@ -12,7 +12,10 @@ import java.util.Random;
      길이 지나간 칸만 스테이지가 되고, 길이 겹치는 곳에서는 갈림길이 모였다 갈라진다.
    - 보스(5, 10, 15층) 전까지의 4층(1~4, 6~9, 11~14)이 한 구간이다. 구간 끝은 모두 보스로 모인다.
      첫 구간은 출발점이 서로 다른 길 6개가 시작하고, 보스 다음 층은 보스에서 2~3개로 갈라진다.
-   - 마지막 보스 바로 전에는 정비 스테이지(14.5층, 제안서 4-4)가 하나 반드시 있다. 전투가 없다.
+   - 이벤트 칸(상점 또는 여관, 전투 없음)은 따로 줄을 만들지 않고 일반 스테이지 자리에 놓는다. 보스 바로 아래 층(4, 9, 14층)에서
+     구간마다 1~MAX_EVENTS개를 이벤트로 바꾸고, 놓을 수 있는 칸이 없으면 그 아래 층에서 찾는다(1층은 제외).
+     이벤트 칸도 한 층이라 어느 길로 가든 보스까지 지나는 칸은 14칸이다. 이벤트 칸을 모두 피해 1층에서 보스까지 가는 길이
+     반드시 하나는 남게 한다. 그래서 전투만 하며 갈지, 이벤트 칸에 들를지 고를 수 있다.
    - 정예 스테이지는 구간마다 1개 이상 MAX_ELITES[구간]개 이하이고(제안서 4-4: 1~4층 1, 6~9층 1~2, 11~14층 1~3),
      한 층에 하나까지다. 위에서 내려오는 갈림길마다 정예가 아닌 쪽이 하나는 남게 놓는다.
    지도는 한 번 만들면 바뀌지 않는다. 화면은 getLevels(), Node.getColumn(), Node.getNext()로 그리면 된다. */
@@ -23,7 +26,7 @@ public final class StageMap
         NORMAL,
         ELITE,
         BOSS,
-        REST        // 전투 없는 정비 스테이지
+        EVENT       // 전투 없는 이벤트 스테이지 (상점 또는 여관). 일반 스테이지 자리에 놓인다.
     }
 
     public static final class Node
@@ -64,10 +67,10 @@ public final class StageMap
             return kind;
         }
 
-        /* 화면에 보일 층 이름. 정비 스테이지는 "14.5"처럼 앞 층 번호에 .5가 붙는다. */
+        /* 화면에 보일 층 이름 (층 번호) */
         public String getLabel()
         {
-            return kind == Kind.REST ? level + ".5" : String.valueOf(level);
+            return String.valueOf(level);
         }
 
         /* 이 스테이지를 깬 뒤 고를 수 있는 위층 스테이지. 마지막 층이면 비어 있다. */
@@ -80,10 +83,11 @@ public final class StageMap
     public static final int LAST_LEVEL = 15;
     public static final int COLUMNS = 7;
     static final int[] MAX_ELITES = { 1, 2, 3 };      // 보스 구간별 정예 스테이지 수의 최대
+    static final int MAX_EVENTS = 2;                  // 구간마다 이벤트 칸 수의 최대 (최소는 1)
     static final int MAX_BRANCHES = 3;                // 위층으로 가는 가지 수의 최대 (격자 규칙과 보스 뒤 갈림길 수가 모두 이 안이다)
     private static final int SEGMENT_ROWS = 4;        // 보스 사이의 층 수
     private static final int PATHS = 6;               // 구간마다 올리는 길의 수
-    private static final int CENTER = COLUMNS / 2;    // 보스와 정비 스테이지의 칸
+    private static final int CENTER = COLUMNS / 2;    // 보스의 칸
 
     private final List<List<Node>> levels;
 
@@ -114,16 +118,9 @@ public final class StageMap
             segments.add(rows);
 
             Node end = new Node((seg + 1) * 5, CENTER, Kind.BOSS);
-            Node last = end;
-            if (seg == 2)
-            {
-                last = new Node(LAST_LEVEL - 1, CENTER, Kind.REST);      // 층 번호는 14로 두고 이름만 14.5다
-                last.next.add(end);
-                levels.add(new ArrayList<>(List.of(last)));
-            }
             for (Node n : rows.get(rows.size() - 1))
             {
-                n.next.add(last);
+                n.next.add(end);
             }
             levels.add(new ArrayList<>(List.of(end)));
             boss = end;
@@ -131,6 +128,10 @@ public final class StageMap
         for (int i = 0; i < segments.size(); i++)
         {
             placeElites(levels, segments.get(i), MAX_ELITES[i], random);
+        }
+        for (int i = 0; i < segments.size(); i++)
+        {
+            placeEvents(levels, segments.get(i), i == 0, random);
         }
         return new StageMap(levels);
     }
@@ -271,6 +272,64 @@ public final class StageMap
         }
     }
 
+    /* 구간의 아래쪽(보스 바로 아래 층부터)에서 1~MAX_EVENTS개의 일반 스테이지를 이벤트로 바꾼다.
+       바꿨을 때 이벤트 칸을 피해 보스까지 가는 길이 사라지면 바꾸지 않는다. 그래야 전투만 하는 길이 남는다.
+       첫 구간의 1층은 건너뛴다 (골드가 없는 첫 층에 상점이 있으면 쓸모가 없다). */
+    private static void placeEvents(List<List<Node>> levels, List<List<Node>> segment, boolean firstSegment, Random random)
+    {
+        int want = 1 + random.nextInt(MAX_EVENTS);
+        for (int r = segment.size() - 1; r >= (firstSegment ? 1 : 0) && want > 0; r--)
+        {
+            List<Node> row = segment.get(r);
+            List<Node> options = new ArrayList<>(row);
+            Collections.shuffle(options, random);
+            for (Node n : options)
+            {
+                if (want > 0 && n.kind == Kind.NORMAL)
+                {
+                    n.kind = Kind.EVENT;
+                    if (hasBattleRoute(levels))
+                    {
+                        want--;
+                    }
+                    else
+                    {
+                        n.kind = Kind.NORMAL;
+                    }
+                }
+            }
+        }
+    }
+
+    /* 이벤트 칸을 하나도 지나지 않고 1층에서 보스까지 가는 길이 있는지 */
+    static boolean hasBattleRoute(List<List<Node>> levels)
+    {
+        List<Node> reach = new ArrayList<>();
+        for (Node n : levels.get(0))
+        {
+            if (n.kind != Kind.EVENT)
+            {
+                reach.add(n);
+            }
+        }
+        for (int l = 1; l < levels.size(); l++)
+        {
+            List<Node> nextReach = new ArrayList<>();
+            for (Node p : reach)
+            {
+                for (Node c : p.next)
+                {
+                    if (c.kind != Kind.EVENT && !nextReach.contains(c))
+                    {
+                        nextReach.add(c);
+                    }
+                }
+            }
+            reach = nextReach;
+        }
+        return !reach.isEmpty();
+    }
+
     private static boolean hasAlternative(List<List<Node>> levels, List<Node> row, Node n)
     {
         int i = levels.indexOf(row);
@@ -288,7 +347,7 @@ public final class StageMap
         return true;
     }
 
-    /* 아래층부터 순서대로. getLevels().get(0)이 1층이고, 마지막 보스 바로 앞 줄이 정비 스테이지다. 줄 수는 LAST_LEVEL + 1이다. */
+    /* 아래층부터 순서대로. getLevels().get(0)이 1층이고, 줄 수는 LAST_LEVEL이다. 이벤트 칸은 일반 줄 안에 섞여 있다. */
     public List<List<Node>> getLevels()
     {
         return Collections.unmodifiableList(levels);

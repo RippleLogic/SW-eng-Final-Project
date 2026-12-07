@@ -30,11 +30,142 @@ public class RunTest
         {
             s.enemyStep();
         }
-        for (Monster m : s.getMonsters())
+        for (int pass = 0; pass < 3; pass++)      // 수호하는 몬스터가 있으면 먼저 쓰러뜨려야 지켜지던 몬스터도 쓰러진다
         {
-            m.takeDamage(100000);
+            for (Monster m : s.getMonsters())
+            {
+                m.takeDamage(100000);
+            }
         }
         s.skipTurn();
+    }
+
+    // playThrough의 결과 (한 번에 하나씩 쓴다)
+    private static int pBattles, pEvents, pFinalDamage;
+    private static boolean pFatigueOk, pLevelsUp, pSawBoss, pGoldOk;
+
+    /* 15층까지 끝까지 간다. 이벤트 칸이 선택지에 있으면 visitEvents에 따라 들어가거나(useInn이면 여관, 아니면 상점) 피한다.
+       피로도는 지나온 스테이지(전투와 이벤트 모두)마다 1씩 쌓이고 여관에서 0이 되어야 한다. */
+    private static Run playThrough(long seed, boolean visitEvents, boolean useInn)
+    {
+        Run run = new Run(party(), new Random(seed));
+        pBattles = 0;
+        pEvents = 0;
+        pFinalDamage = -1;
+        pFatigueOk = true;
+        pLevelsUp = true;
+        pSawBoss = false;
+        pGoldOk = true;
+        int expected = 0;
+        while (run.getState() == Run.State.MAP)
+        {
+            StageMap.Node node = null;
+            for (StageMap.Node n : run.choices())
+            {
+                // 이벤트를 피할 때는 이벤트 없이 보스까지 갈 수 있는 칸을, 이벤트를 찾을 때는 이벤트 칸(없으면 이벤트로 이어지는 칸)을 고른다
+                boolean wanted = visitEvents ? n.getKind() == StageMap.Kind.EVENT || (node == null && reachesEvent(n)) : avoidsEvents(n);
+                if (wanted || node == null)
+                {
+                    node = n;
+                }
+            }
+            if (node.getKind() == StageMap.Kind.EVENT)
+            {
+                run.enterEvent(node);
+                expected++;
+                pFatigueOk &= run.getFatigue() == expected;      // 이벤트 칸도 한 층이라 피로도가 쌓인다
+                if (useInn)
+                {
+                    pFatigueOk &= run.stayAtInn() == expected;
+                    expected = 0;
+                }
+                else
+                {
+                    run.openShop();
+                }
+                pFatigueOk &= run.getFatigue() == expected;
+                run.finishEvent();
+                pEvents++;
+                continue;
+            }
+            pLevelsUp &= node.getLevel() == pBattles + pEvents + 1;
+            pSawBoss |= node.getKind() == StageMap.Kind.BOSS;
+            BattleSession fought = run.startStage(node, msg -> { });
+            pFatigueOk &= fought.getFatigue() == expected && run.getFatigue() == expected;
+            if (node.getLevel() == StageMap.LAST_LEVEL)
+            {
+                pFinalDamage = run.getParty().get(0).damageOf(100);
+            }
+            int goldBefore = run.getGold();
+            win(fought);
+            run.finishStage();
+            pGoldOk &= run.getGold() > goldBefore;
+            pBattles++;
+            expected++;
+        }
+        return run;
+    }
+
+    /* n에서 시작해 이벤트 칸을 만날 수 있는지 */
+    private static boolean reachesEvent(StageMap.Node n)
+    {
+        if (n.getKind() == StageMap.Kind.EVENT)
+        {
+            return true;
+        }
+        for (StageMap.Node c : n.getNext())
+        {
+            if (reachesEvent(c))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* n에서 시작해 이벤트 칸을 하나도 지나지 않고 보스(15층)까지 갈 수 있는지 */
+    private static boolean avoidsEvents(StageMap.Node n)
+    {
+        if (n.getKind() == StageMap.Kind.EVENT)
+        {
+            return false;
+        }
+        if (n.getNext().isEmpty())
+        {
+            return true;
+        }
+        for (StageMap.Node c : n.getNext())
+        {
+            if (avoidsEvents(c))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 처음으로 이벤트 칸이 선택지에 나올 때까지 이벤트를 건너뛰고 싸운다. 그 순간의 Run을 돌려준다. */
+    private static Run reachEvent(long seed)
+    {
+        Run run = new Run(party(), new Random(seed));
+        while (true)
+        {
+            StageMap.Node last = null;
+            for (StageMap.Node n : run.choices())
+            {
+                if (n.getKind() == StageMap.Kind.EVENT)
+                {
+                    return run;
+                }
+                if (last == null || reachesEvent(n))
+                {
+                    last = n;       // 이벤트 칸으로 이어지는 칸을 고른다
+                }
+            }
+            BattleSession fought = run.startStage(last, msg -> { });
+            win(fought);
+            run.finishStage();
+        }
     }
 
     /* 아군은 아무것도 하지 않고 전멸할 때까지 진행한다 */
@@ -61,43 +192,53 @@ public class RunTest
     {
         // --- 지도 규칙 (여러 씨앗으로 반복) ---
         boolean shape = true, rows = true, branches = true, incoming = true, choice = true, elites = true, noCross = true;
-        boolean sawEliteNode = false, sawWide = false;
+        boolean events = true, battleRoute = true;
+        boolean sawEliteNode = false, sawWide = false, sawEvent = false, sawTwoEvents = false;
         boolean[][] countsSeen = new boolean[3][4];
         for (int seed = 0; seed < 500; seed++)
         {
             StageMap map = StageMap.generate(new Random(seed));
             List<List<StageMap.Node>> levels = map.getLevels();
-            shape &= levels.size() == StageMap.LAST_LEVEL + 1;      // 15개 층 + 정비 줄
+            shape &= levels.size() == StageMap.LAST_LEVEL;          // 이벤트 칸은 따로 줄을 만들지 않는다
             int segmentElites = 0;
+            int segmentEvents = 0;
             for (int l = 0; l < levels.size(); l++)
             {
                 List<StageMap.Node> row = levels.get(l);
-                // 줄 번호: 0~13 = 1~14층, 14 = 정비(14.5), 15 = 15층 보스. 보스는 4, 9, 15번 줄.
-                boolean boss = l == 4 || l == 9 || l == 15;
-                boolean rest = l == 14;
-                if (boss || rest)
+                // 줄 번호: 0~3 = 1~4층, 4 = 5층 보스, 5~8 = 6~9층, 9 = 10층 보스, 10~13 = 11~14층, 14 = 15층 보스
+                boolean boss = l == 4 || l == 9 || l == 14;
+                if (boss)
                 {
-                    StageMap.Kind kind = boss ? StageMap.Kind.BOSS : StageMap.Kind.REST;
-                    rows &= row.size() == 1 && row.get(0).getKind() == kind && row.get(0).getColumn() == StageMap.COLUMNS / 2;
-                    rows &= !rest || row.get(0).getLabel().equals("14.5");
+                    rows &= row.size() == 1 && row.get(0).getKind() == StageMap.Kind.BOSS && row.get(0).getColumn() == StageMap.COLUMNS / 2;
                 }
                 else
                 {
                     rows &= row.size() >= 1 && row.size() <= StageMap.COLUMNS
-                            && row.stream().allMatch(n -> n.getKind() != StageMap.Kind.BOSS && n.getKind() != StageMap.Kind.REST);
+                            && row.stream().allMatch(n -> n.getKind() != StageMap.Kind.BOSS);
                     rows &= (l != 0 || row.size() >= 2) && ((l != 5 && l != 10) || (row.size() >= 2 && row.size() <= 3));
+                }
+                for (StageMap.Node n : row)
+                {
+                    rows &= n.getLabel().equals(String.valueOf(n.getLevel())) && n.getLevel() == l + 1;
                 }
                 sawWide |= row.size() >= 5;
                 long rowElites = row.stream().filter(n -> n.getKind() == StageMap.Kind.ELITE).count();
+                long rowEvents = row.stream().filter(n -> n.getKind() == StageMap.Kind.EVENT).count();
                 elites &= rowElites <= 1;
                 segmentElites += rowElites;
+                segmentEvents += rowEvents;
                 sawEliteNode |= rowElites > 0;
+                sawEvent |= rowEvents > 0;
+                events &= !(l == 0 && rowEvents > 0);                  // 1층에는 이벤트가 없다
                 if (boss)
                 {
                     int seg = l == 4 ? 0 : l == 9 ? 1 : 2;
                     elites &= segmentElites >= 1 && segmentElites <= StageMap.MAX_ELITES[seg];
+                    events &= segmentEvents >= 1 && segmentEvents <= StageMap.MAX_EVENTS;
+                    sawTwoEvents |= segmentEvents == 2;
                     countsSeen[seg][segmentElites] = true;
                     segmentElites = 0;
+                    segmentEvents = 0;
                 }
                 for (StageMap.Node n : row)
                 {
@@ -136,9 +277,12 @@ public class RunTest
                 }
             }
             choice &= map.getFirstChoices().stream().anyMatch(x -> x.getKind() != StageMap.Kind.ELITE);
+            battleRoute &= StageMap.hasBattleRoute(levels);
         }
-        check("지도: 15층 + 정비 한 줄이고 마지막 줄에는 가지가 없다", shape);
-        check("지도: 5, 10, 15층은 가운데 보스 하나, 14.5는 정비 하나, 1층은 2곳 이상, 보스 다음 층은 2~3곳", rows);
+        check("지도: 이벤트 칸은 따로 줄을 만들지 않아 15줄이고 마지막 줄에는 가지가 없다", shape);
+        check("지도: 5, 10, 15층은 가운데 보스 하나, 1층은 2곳 이상, 보스 다음 층은 2~3곳", rows);
+        check("지도: 이벤트 칸이 구간마다 1~2개 있고 1층에는 없다", events && sawEvent && sawTwoEvents);
+        check("지도: 이벤트 칸이 있어도 이벤트를 피해 전투만으로 보스까지 가는 길이 있다", battleRoute);
         check("지도: 지도가 넓다 (한 층에 5곳 이상인 층이 나온다)", sawWide);
         check("지도: 모든 스테이지는 위층으로 가지가 1~3개", branches);
         check("지도: 위층의 모든 스테이지에 아래에서 이어지는 가지가 있다", incoming);
@@ -213,17 +357,27 @@ public class RunTest
             refused = true;
         }
         check("진행: 선택지에 없는 스테이지는 시작할 수 없다", refused);
-        StageMap.Node restNode = run.getMap().getLevels().get(14).get(0);
-        boolean restRefused = false;
+        StageMap.Node eventNode = null;
+        for (List<StageMap.Node> row : run.getMap().getLevels())
+        {
+            for (StageMap.Node n : row)
+            {
+                if (n.getKind() == StageMap.Kind.EVENT && eventNode == null)
+                {
+                    eventNode = n;
+                }
+            }
+        }
+        boolean eventRefused = false;
         try
         {
-            new Run(party(), new Random(5)).enterRest(restNode);
+            new Run(party(), new Random(5)).enterEvent(eventNode);
         }
         catch (IllegalStateException e)
         {
-            restRefused = true;
+            eventRefused = true;
         }
-        check("진행: 선택지에 없는 정비 스테이지로는 들어갈 수 없다", restRefused);
+        check("진행: 선택지에 없는 이벤트 스테이지로는 들어갈 수 없다", eventRefused);
 
         StageMap.Node pick = run.choices().get(0);
         BattleSession firstBattle = run.startStage(pick, msg -> { });
@@ -243,47 +397,138 @@ public class RunTest
         check("부활: 쓰러진 아군은 최대 체력의 30%로 되살아난다",
                 knight.getHealthPoint() == (int) (knight.getMaxHealth() * Run.REVIVE_RATE));
 
-        // 항상 마지막 선택지를 골라 끝까지 간다 (정예가 있으면 정예 쪽으로 가게 된다)
-        int battles = 1;
-        int rests = 0;
-        boolean sawBoss = false;
-        boolean levelsUp = true;
-        boolean restOk = true;
-        boolean fatigueOk = true;
-        int finalDamage = -1;
-        while (run.getState() == Run.State.MAP)
+        // 이벤트 칸이 있으면 들어가서(여관 / 상점) 끝까지 간다 / 이벤트 칸을 피해 끝까지 간다
+        Run throughInns = playThrough(11, true, true);
+        check("진행: 이벤트 칸으로 길을 짜면 그만큼 전투가 줄고, 15칸을 지나 15층 보스까지 이기면 클리어 (전투 + 이벤트 = 15)",
+                throughInns.getState() == Run.State.CLEARED && pEvents >= 1 && pBattles + pEvents == StageMap.LAST_LEVEL
+                && pLevelsUp && pSawBoss && throughInns.getPath().size() == StageMap.LAST_LEVEL);
+        check("피로도: 이벤트 칸도 한 층으로 쌓이고, 여관에서 쉬면 모두 사라진다", pFatigueOk);
+        Run throughShops = playThrough(11, true, false);
+        check("피로도: 상점은 피로도를 없애지 않는다 (이벤트를 거쳐도 15층 보스전은 14스택, 피해 -28%)",
+                throughShops.getState() == Run.State.CLEARED && pEvents >= 1 && pFatigueOk && pFinalDamage == 72
+                && pBattles + pEvents == StageMap.LAST_LEVEL);
+        Run skipEvents = playThrough(11, false, false);
+        check("진행: 이벤트 칸을 피하면 15번 모두 전투하고 클리어", skipEvents.getState() == Run.State.CLEARED
+                && pBattles == StageMap.LAST_LEVEL && pEvents == 0 && skipEvents.getPath().size() == StageMap.LAST_LEVEL);
+        check("피로도: 이벤트를 피해도 15층 보스전은 14스택 (피해 -28%)", pFatigueOk && pFinalDamage == 72);
+        check("진행: 클리어 뒤에는 선택지가 없다", skipEvents.choices().isEmpty());
+        check("보상: 이긴 전투마다 골드가 늘어난다", pGoldOk);
+        boolean routesDiffer = false;
+        for (long seed = 0; seed < 30; seed++)
         {
-            List<StageMap.Node> options = run.choices();
-            StageMap.Node node = options.get(options.size() - 1);
-            if (node.getKind() == StageMap.Kind.REST)
-            {
-                restOk &= battles == 14 && run.getStageLabel().equals("14.5");
-                run.enterRest(node);
-                restOk &= run.getState() == Run.State.REST && run.choices().isEmpty();
-                run.finishRest();
-                restOk &= run.getState() == Run.State.MAP && run.choices().equals(node.getNext());
-                rests++;
-                continue;
-            }
-            levelsUp &= node.getLevel() == battles + 1;
-            sawBoss |= node.getKind() == StageMap.Kind.BOSS;
-            int expectedFatigue = node.getLevel() == StageMap.LAST_LEVEL ? 15 : node.getLevel() - 1;   // 지나온 스테이지 수 (14.5 정비 포함)
-            BattleSession fought = run.startStage(node, msg -> { });
-            fatigueOk &= fought.getFatigue() == expectedFatigue && run.getFatigue() == expectedFatigue;
-            if (node.getLevel() == StageMap.LAST_LEVEL)
-            {
-                finalDamage = run.getParty().get(0).damageOf(100);
-            }
-            win(fought);
-            run.finishStage();
-            battles++;
+            playThrough(seed, true, false);
+            int withEvents = pBattles;
+            playThrough(seed, false, false);
+            routesDiffer |= withEvents < pBattles;
         }
-        check("진행: 14층 뒤에 정비를 반드시 거치고, 비전투라 전투 횟수에 들어가지 않는다", rests == 1 && restOk);
-        check("진행: 15번 싸워 15층 보스까지 이기면 클리어", run.getState() == Run.State.CLEARED
-                && battles == StageMap.LAST_LEVEL && levelsUp && sawBoss);
-        check("진행: 클리어 뒤에는 선택지가 없다", run.choices().isEmpty());
-        check("피로도: 지나온 스테이지마다 1스택 (1층 0스택, 15층 보스전 15스택)", fatigueOk);
-        check("피로도: 15층 보스전에서 아군 피해 -30%", finalDamage == 70);
+        check("진행: 이벤트 칸을 고르면 전투 수가 달라지는 다양한 길이 있다", routesDiffer);
+
+        // --- 보상: 골드와 장비 ---
+        Random lootRandom = new Random(42);
+        boolean goldRange = true, normalGrades = true, eliteGrades = true, bossGrades = true, eliteAlways = true, bossAlways = true;
+        int normalDrops = 0, eliteB = 0, bossA = 0, bossE = 0, bossCount = 0;
+        for (int i = 0; i < 5000; i++)
+        {
+            Loot n = Loot.roll(StageMap.Kind.NORMAL, lootRandom);
+            Loot e = Loot.roll(StageMap.Kind.ELITE, lootRandom);
+            Loot b2 = Loot.roll(StageMap.Kind.BOSS, lootRandom);
+            goldRange &= n.gold >= 20 && n.gold <= 40 && e.gold >= 50 && e.gold <= 90 && b2.gold >= 100 && b2.gold <= 150;
+            if (n.equipment != null)
+            {
+                normalDrops++;
+                normalGrades &= n.equipment.getGrade().ordinal() >= Equipment.Grade.C.ordinal();      // C, D, E만
+            }
+            eliteAlways &= e.equipment != null;
+            bossAlways &= b2.equipment != null;
+            eliteGrades &= e.equipment.getGrade().ordinal() >= Equipment.Grade.B.ordinal();           // A는 안 나온다
+            eliteB += e.equipment.getGrade() == Equipment.Grade.B ? 1 : 0;
+            bossA += b2.equipment.getGrade() == Equipment.Grade.A ? 1 : 0;
+            bossE += b2.equipment.getGrade() == Equipment.Grade.E ? 1 : 0;
+            bossCount++;
+        }
+        check("보상: 골드는 전투 종류별 범위 안의 무작위 값이다 (일반 20~40, 정예 50~90, 보스 100~150)", goldRange);
+        check("보상: 일반 전투는 확률로 장비가 나오고(약 35%) C등급까지만 나온다", normalGrades && normalDrops > 1500 && normalDrops < 2000);
+        check("보상: 정예 전투는 장비가 반드시 나오고 B등급까지다", eliteAlways && eliteGrades && eliteB > 0);
+        check("보상: 보스 전투는 장비가 반드시 나오고 A등급까지 나올 수 있다", bossAlways && bossA > 0);
+        check("보상: 등급이 높을수록 적게 나온다 (보스 전투에서 A보다 E가 많다)", bossE > bossA);
+        Run earned = new Run(party(), new Random(9));
+        BattleSession firstFight = earned.startStage(earned.choices().get(0), msg -> { });
+        win(firstFight);
+        earned.finishStage();
+        Loot first = earned.getLastLoot();
+        check("보상: 전투가 끝나면 골드가 쌓이고 장비는 가방에 들어간다", first != null && earned.getGold() == first.gold
+                && earned.getInventory().size() == (first.equipment != null ? 1 : 0));
+        Run lost = new Run(party(), new Random(3));
+        BattleSession lostFight = lost.startStage(lost.choices().get(0), msg -> { });
+        lose(lostFight);
+        lost.finishStage();
+        check("보상: 지면 보상이 없다", lost.getLastLoot() == null && lost.getGold() == 0 && lost.getInventory().isEmpty());
+
+        // --- 이벤트: 여관 ---
+        Run inn = reachEvent(21);
+        StageMap.Node innNode = inn.choices().stream().filter(n -> n.getKind() == StageMap.Kind.EVENT).findFirst().get();
+        int beforeEvent = inn.getFatigue();
+        inn.enterEvent(innNode);
+        check("피로도: 이벤트 칸에 들어가면 한 층으로 쌓인다", inn.getFatigue() == beforeEvent + 1);
+        check("이벤트: 들어가면 이벤트 상태이고 선택지가 없다", inn.getState() == Run.State.EVENT && inn.choices().isEmpty()
+                && inn.getStageLabel().equals(String.valueOf(innNode.getLevel())));
+        boolean notYet = false;
+        try
+        {
+            inn.finishEvent();
+        }
+        catch (IllegalStateException e)
+        {
+            notYet = true;
+        }
+        check("이벤트: 상점이나 여관을 고르기 전에는 끝낼 수 없다", notYet);
+        PartyMember innPaladin = inn.getParty().get(0);     // 최대 체력 10
+        PartyMember innPriest = inn.getParty().get(1);      // 최대 체력 50
+        PartyMember innKnight = inn.getParty().get(2);      // 쓰러뜨려 둔다
+        innPaladin.setHealthPoint(3);
+        innPriest.setHealthPoint(10);
+        innKnight.setHealthPoint(0);
+        int clearedStacks = inn.stayAtInn();
+        check("여관: 피로도 스택을 모두 없앤다", clearedStacks == beforeEvent + 1 && inn.getFatigue() == 0);
+        check("여관: 쓰러지지 않은 팀원은 최대 체력의 25%씩 회복 (성기사 3 + 2, 사제 10 + 12)",
+                innPaladin.getHealthPoint() == 5 && innPriest.getHealthPoint() == 22);
+        check("여관: 쓰러진 팀원은 되살리지 않는다", innKnight.isDead());
+        boolean twice = false;
+        try
+        {
+            inn.openShop();
+        }
+        catch (IllegalStateException e)
+        {
+            twice = true;
+        }
+        check("이벤트: 여관을 골랐으면 상점은 열 수 없다 (하나만 고른다)", twice);
+        inn.finishEvent();
+        check("이벤트: 끝내면 지도로 돌아와 위층으로 이어진다", inn.getState() == Run.State.MAP && inn.choices().equals(innNode.getNext()));
+
+        // --- 이벤트: 상점 ---
+        Run poor = new Run(party(), new Random(7));
+        Shop shop = new Shop(poor);
+        boolean stockOk = shop.getStock().size() == 9;
+        for (int i = 0; i < 9; i++)
+        {
+            stockOk &= shop.getStock().get(i).getGrade() == (i < 3 ? Equipment.Grade.B : i < 6 ? Equipment.Grade.C : Equipment.Grade.D);
+        }
+        check("상점: B, C, D 등급 장비가 3개씩 모두 9개", stockOk);
+        check("상점: 골드가 없으면 살 수도 새로 고칠 수도 없다", !shop.buy(0) && !shop.reroll() && poor.getInventory().isEmpty() && shop.getRerollsLeft() == 2);
+        poor.addGold(1000);
+        check("상점: 사면 골드가 줄고 가방에 들어간다 (D등급 50)", shop.buy(8) && poor.getGold() == 950
+                && poor.getInventory().size() == 1 && poor.getInventory().get(0).getGrade() == Equipment.Grade.D && shop.isSold(8));
+        check("상점: 같은 장비를 두 번 살 수 없다", !shop.buy(8) && poor.getGold() == 950);
+        check("상점: B등급 200, C등급 100", shop.buy(0) && poor.getGold() == 750 && shop.buy(3) && poor.getGold() == 650);
+        check("상점: 새로 고치면 골드 30이 들고 진열이 새로 채워진다", shop.reroll() && poor.getGold() == 620 && shop.getRerollsLeft() == 1
+                && !shop.isSold(8) && !shop.isSold(0));
+        check("상점: 새로 고침은 두 번까지", shop.reroll() && poor.getGold() == 590 && !shop.reroll() && poor.getGold() == 590
+                && shop.getRerollsLeft() == 0);
+        Run broke = new Run(party(), new Random(7));
+        broke.addGold(40);
+        Shop cheap = new Shop(broke);
+        check("상점: 골드가 모자라면 사지 못한다 (40골드로 D 50을 못 산다)", !cheap.buy(8) && broke.getGold() == 40 && broke.getInventory().isEmpty());
 
         Run losing = new Run(party(), new Random(3));
         BattleSession s = losing.startStage(losing.choices().get(0), msg -> { });

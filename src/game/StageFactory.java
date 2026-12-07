@@ -20,9 +20,9 @@ public final class StageFactory
     /* 1층은 적 2마리, 그 뒤는 3마리. */
     public static List<Monster> create(StageMap.Node node, Random random)
     {
-        if (node.getKind() == StageMap.Kind.REST)
+        if (node.getKind() == StageMap.Kind.EVENT)
         {
-            throw new IllegalArgumentException("정비 스테이지에는 적이 없다");
+            throw new IllegalArgumentException("이벤트 스테이지에는 적이 없다");
         }
         if (node.getKind() == StageMap.Kind.BOSS)
         {

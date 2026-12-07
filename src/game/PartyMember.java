@@ -178,7 +178,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
                         - effects.total(StatusEffect.Type.ATTACK_DOWN)
                         + effects.total(StatusEffect.Type.SKILL_BOOST);
         double fatigue = battle != null ? battle.fatigueMultiplier() : 1.0;   // 피로도: 스택당 피해 -2%
-        return (int) (base * Math.max(0, rate) * fatigue);
+        return (int) (base * Math.max(0, rate) * fatigue + 1e-9);   // 1e-9: 0.72 * 100 = 71.99999... 같은 소수 오차로 1 모자라지 않게
     }
 
     /* 이 파티원이 주는 회복량. 스킬 강화만 반영 */
