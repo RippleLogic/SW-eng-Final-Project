@@ -94,12 +94,28 @@ class TitlePanel extends JPanel
 
     private static void paintBackdrop(Graphics2D g, int w, int h, int ground)
     {
-        g.setPaint(new GradientPaint(0, 0, new Color(0x0B0807), 0, h, new Color(0x2B1B14)));
-        g.fillRect(0, 0, w, h);
+        BufferedImage scenery = Backdrops.get("stage_throne");
+        if (scenery != null)
+        {
+            Backdrops.cover(g, scenery, 0, 0, w, h, 0.72, ground);
+            // 위의 제목과 아래의 버튼이 잘 보이도록 위아래를 어둡게 덮는다
+            g.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 225), 0, h * 0.42f, new Color(0, 0, 0, 40)));
+            g.fillRect(0, 0, w, (int) (h * 0.42));
+            g.setPaint(new GradientPaint(0, ground - 30, new Color(0, 0, 0, 0), 0, h, new Color(0, 0, 0, 220)));
+            g.fillRect(0, ground - 30, w, h - ground + 30);
+        }
+        else
+        {
+            g.setPaint(new GradientPaint(0, 0, new Color(0x0B0807), 0, h, new Color(0x2B1B14)));
+            g.fillRect(0, 0, w, h);
+        }
         drawCentered(g, "턴제 로그라이크 RPG", TITLE, GOLD, w / 2, (int) (h * 0.18));
         drawCentered(g, "파티를 이끌고 " + StageMap.LAST_LEVEL + "층의 최종 보스를 쓰러뜨려라", SUB, PARCH, w / 2, (int) (h * 0.18) + 44);
-        g.setColor(new Color(0x4A3A2C));
-        g.drawLine(w / 2 - 280, ground, w / 2 + 280, ground);
+        if (scenery == null)
+        {
+            g.setColor(new Color(0x4A3A2C));
+            g.drawLine(w / 2 - 280, ground, w / 2 + 280, ground);
+        }
     }
 
     private static void drawCentered(Graphics2D g, String text, Font font, Color color, int cx, int y)

@@ -16,6 +16,7 @@ import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
+import java.awt.Transparency;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -24,6 +25,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -139,6 +141,13 @@ class MapDialog extends JDialog
 
     private class MapPanel extends JPanel implements Scrollable
     {
+        private BufferedImage land = null;         // 구간별 배경 (한 번만 그려 둔다)
+        // 보스 층 옆에 세워 두는 그림
+        private final Map<Integer, List<Monster>> bosses = Map.of(
+                5, List.of(new CorpseRam()),
+                10, List.of(new ZealotEnforcer(), new Inquisitor()),
+                15, List.of(new FinalBoss()));
+
         MapPanel()
         {
             setBackground(PANEL);
@@ -263,15 +272,16 @@ class MapDialog extends JDialog
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            g.setPaint(new GradientPaint(0, 0, new Color(0x1E1611), 0, h, new Color(0x0B0807)));
-            g.fillRect(0, 0, w, h);
+            List<List<StageMap.Node>> rows = run.getMap().getLevels();
+            land = ScenePanel.cached(land, g, w, h, Transparency.OPAQUE, ig -> paintLand(ig, rows, w, h));
+            g.drawImage(land, 0, 0, w, h, null);
 
             g.setFont(TITLE);
             center(g, selectable ? "다음 스테이지를 고르세요" : "지도", w / 2, 36, GOLD);
             g.setFont(UI);
             center(g, "아래에서 위로 올라갑니다. 어느 길로 갈지 정하세요.", w / 2, 54, PARCH);
 
-            List<List<StageMap.Node>> rows = run.getMap().getLevels();
+            paintBosses(g, rows);
             paintRowLabels(g, rows);
             paintEdges(g, rows);
             long now = System.currentTimeMillis();
@@ -284,6 +294,57 @@ class MapDialog extends JDialog
             }
             paintLegend(g, w, h);
             g.dispose();
+        }
+
+        /* 아래에서부터 성벽, 심문소, 왕성, 옥좌. 길과 노드가 잘 보이도록 어둡게 덮는다 */
+        private void paintLand(Graphics2D g, List<List<StageMap.Node>> rows, int w, int h)
+        {
+            g.setPaint(new GradientPaint(0, 0, new Color(0x1E1611), 0, h, new Color(0x0B0807)));
+            g.fillRect(0, 0, w, h);
+            int[][] zones = { { 1, 5 }, { 6, 10 }, { 11, 14 }, { 15, 15 } };
+            String[] names = { "무너진 성벽", "이단 심문소", "피의 왕성", "옥좌" };
+            for (int i = 0; i < zones.length; i++)
+            {
+                int top = zones[i][1] >= rows.size() ? 0 : y(rows.get(zones[i][1] - 1).get(0)) - ROW_GAP / 2;
+                int bottom = zones[i][0] == 1 ? h : y(rows.get(zones[i][0] - 1).get(0)) + ROW_GAP / 2;
+                BufferedImage image = Backdrops.get(Backdrops.nameFor(zones[i][0]));
+                if (image != null)
+                {
+                    Backdrops.cover(g, image, 0, top, w, bottom - top, 0.4, (top + bottom) / 2);
+                }
+                g.setColor(new Color(8, 5, 4, 165));
+                g.fillRect(0, top, w, bottom - top);
+                // 구간 경계는 위아래로 어둡게 번지게 해서 이어 붙인 티를 줄인다
+                g.setPaint(new GradientPaint(0, top, new Color(8, 5, 4, 255), 0, top + 46, new Color(8, 5, 4, 0)));
+                g.fillRect(0, top, w, 46);
+                g.setPaint(new GradientPaint(0, bottom - 46, new Color(8, 5, 4, 0), 0, bottom, new Color(8, 5, 4, 255)));
+                g.fillRect(0, bottom - 46, w, 46);
+                if (zones[i][1] < rows.size())
+                {
+                    g.setFont(TITLE);
+                    g.setColor(new Color(216, 201, 163, 150));
+                    g.drawString(names[i], w - g.getFontMetrics().stringWidth(names[i]) - 18, top + 34);
+                }
+            }
+        }
+
+        private void paintBosses(Graphics2D g, List<List<StageMap.Node>> rows)
+        {
+            long now = System.currentTimeMillis();
+            for (Map.Entry<Integer, List<Monster>> e : bosses.entrySet())
+            {
+                StageMap.Node n = rows.get(e.getKey() - 1).get(0);
+                int bx = x(n) + 150;
+                for (Monster m : e.getValue())
+                {
+                    Graphics2D f = (Graphics2D) g.create();
+                    f.translate(bx, y(n) + 36);
+                    f.scale(-0.36, 0.36);
+                    Figures.draw(f, m, now);
+                    f.dispose();
+                    bx += 70;
+                }
+            }
         }
 
         private void paintRowLabels(Graphics2D g, List<List<StageMap.Node>> rows)

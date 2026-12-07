@@ -20,7 +20,7 @@ final class IntentIcon
     private static final Color DEBUFF = new Color(0xD060A8);
     private static final Color IDLE =new Color(0x9A9A9A);
     private static final Font DAMAGE = new Font("Batang", Font.BOLD, 24);
-    private static final Font LABEL = new Font("Malgun Gothic", Font.BOLD, 11);
+    private static final Font LABEL = new Font("Malgun Gothic", Font.BOLD, 13);
 
     private IntentIcon()
     {
@@ -77,8 +77,17 @@ final class IntentIcon
         {
             label += "  " + m.intentNote();
         }
-        text(g, label, cx - g.getFontMetrics().stringWidth(label) / 2, cy + 34, color);
+        // 배경 그림에 묻히지 않도록 어두운 받침을 깔고, 글자는 의도 색을 밝게 해서 쓴다
+        int lw = g.getFontMetrics().stringWidth(label);
+        g.setColor(new Color(10, 7, 6, 220));
+        g.fillRoundRect(cx - lw / 2 - 7, cy + 23, lw + 14, 20, 8, 8);
+        text(g, label, cx - lw / 2, cy + 38, lighten(color));
         g.dispose();
+    }
+
+    private static Color lighten(Color c)
+    {
+        return new Color((c.getRed() + 255) / 2, (c.getGreen() + 255) / 2, (c.getBlue() + 255) / 2);
     }
 
     private static boolean isNullified(Monster m)

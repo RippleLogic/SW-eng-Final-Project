@@ -1,11 +1,20 @@
 package game;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Frame;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Polygon;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -38,7 +47,27 @@ class ShopDialog extends JDialog
         this.run = run;
         this.shop = shop;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        getContentPane().setBackground(PANEL);
+        // 지금 있는 구간의 배경을 어둡게 깔아 둔다
+        BufferedImage scenery = run.getCurrent() == null ? null
+                : Backdrops.get(Backdrops.nameFor(run.getCurrent().getLevel()));
+        JPanel content = new JPanel()
+        {
+            @Override
+            protected void paintComponent(Graphics g0)
+            {
+                super.paintComponent(g0);
+                Graphics2D g = (Graphics2D) g0.create();
+                if (scenery != null)
+                {
+                    Backdrops.cover(g, scenery, 0, 0, getWidth(), getHeight(), 0.5, getHeight() / 2);
+                    g.setColor(new Color(10, 7, 5, 195));
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                }
+                g.dispose();
+            }
+        };
+        content.setBackground(PANEL);
+        setContentPane(content);
         setLayout(new BorderLayout(0, 8));
 
         JLabel head = new JLabel("상점", SwingConstants.CENTER);
@@ -81,7 +110,7 @@ class ShopDialog extends JDialog
         add(bottom, BorderLayout.SOUTH);
 
         refresh();
-        setSize(760, 560);
+        setSize(760, 640);
         setLocationRelativeTo(owner);
     }
 
@@ -103,6 +132,101 @@ class ShopDialog extends JDialog
         return b;
     }
 
+    private static Color gradeColor(Equipment.Grade grade)
+    {
+        switch (grade)
+        {
+            case A:  return new Color(0xE3A23C);
+            case B:  return new Color(0xA97BE8);
+            case C:  return new Color(0x5AA8E8);
+            case D:  return new Color(0x7FC47A);
+            default: return new Color(0xA8A29A);
+        }
+    }
+
+    /* 진열 칸 하나: 등급 색의 보석, 이름, 가격 */
+    private static class ItemCard extends JButton
+    {
+        private final Equipment item;
+        private final boolean sold;
+
+        ItemCard(Equipment item, boolean sold)
+        {
+            this.item = item;
+            this.sold = sold;
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusable(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0)
+        {
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
+            boolean on = isEnabled();
+            boolean hover = on && getModel().isRollover();
+            Color grade = sold ? new Color(0x5A524A) : gradeColor(item.getGrade());
+
+            g.setPaint(new GradientPaint(0, 0, new Color(hover ? 0x45352A : 0x2A211B), 0, h, new Color(0x120D0A)));
+            g.fillRoundRect(1, 1, w - 3, h - 3, 14, 14);
+            g.setColor(hover ? GOLD : grade.darker());
+            g.setStroke(new BasicStroke(hover ? 3f : 1.5f));
+            g.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+
+            // 등급 보석
+            int cx = w / 2;
+            int cy = h / 2 - 24;
+            int r = Math.min(30, h / 4);
+            Polygon gem = new Polygon(new int[] { cx, cx + r, cx + r, cx, cx - r, cx - r },
+                    new int[] { cy - r - 4, cy - r / 2, cy + r / 2, cy + r + 4, cy + r / 2, cy - r / 2 }, 6);
+            g.setPaint(new GradientPaint(cx - r, cy - r, grade, cx + r, cy + r, grade.darker().darker()));
+            g.fill(gem);
+            g.setColor(grade.brighter());
+            g.draw(gem);
+            g.setFont(new Font("Batang", Font.BOLD, 28));
+            text(g, item.getGrade().name(), cx, cy + 10, Color.WHITE);
+
+            g.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+            text(g, item.getName(), cx, h - 36, sold ? new Color(0x8A8078) : PARCH);
+            if (sold)
+            {
+                text(g, "판매 완료", cx, h - 14, new Color(0x8A8078));
+            }
+            else
+            {
+                String price = item.getPrice() + " 골드";
+                int left = cx - (g.getFontMetrics().stringWidth(price) + 18) / 2;
+                g.setColor(GOLD);
+                g.fillOval(left, h - 25, 12, 12);
+                g.setColor(GOLD_DIM);
+                g.drawOval(left, h - 25, 12, 12);
+                g.setColor(on ? GOLD : new Color(0xD9604F));     // 골드가 모자라면 붉은 글씨
+                g.drawString(price, left + 18, h - 14);
+            }
+            if (!on)
+            {
+                g.setColor(new Color(0, 0, 0, sold ? 90 : 70));
+                g.fillRoundRect(1, 1, w - 3, h - 3, 14, 14);
+            }
+            g.dispose();
+        }
+
+        private static void text(Graphics2D g, String s, int cx, int baseline, Color color)
+        {
+            FontMetrics fm = g.getFontMetrics();
+            g.setColor(Color.BLACK);
+            g.drawString(s, cx - fm.stringWidth(s) / 2 + 1, baseline + 1);
+            g.setColor(color);
+            g.drawString(s, cx - fm.stringWidth(s) / 2, baseline);
+        }
+    }
+
     private void refresh()
     {
         goldLabel.setText("보유 골드 " + run.getGold());
@@ -113,7 +237,7 @@ class ShopDialog extends JDialog
             int index = i;
             Equipment item = stock.get(i);
             boolean sold = shop.isSold(i);
-            JButton b = button("<html><center>" + item.getName() + "<br>" + (sold ? "판매 완료" : item.getPrice() + " 골드") + "</center></html>");
+            JButton b = new ItemCard(item, sold);
             b.setEnabled(!sold && run.getGold() >= item.getPrice());
             b.setToolTipText(sold ? "이미 샀습니다" : run.getGold() >= item.getPrice() ? "골드 " + item.getPrice() + "로 산다" : "골드가 모자랍니다");
             b.addActionListener(e ->

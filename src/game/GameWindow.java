@@ -31,7 +31,6 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -52,6 +51,7 @@ public class GameWindow extends JFrame
     private static final Font GLYPH = new Font("Batang", Font.BOLD, 26);
     private static final Font NAME = new Font("Batang", Font.BOLD, 22);
     private static final Font BUTTON_TITLE = new Font("Malgun Gothic", Font.BOLD, 12);
+    private static final Font BUTTON_SUMMARY = new Font("Malgun Gothic", Font.BOLD, 12);
     private static final Font BUTTON_SUB = new Font("Malgun Gothic", Font.PLAIN, 11);
     private static final Font BUTTON_KEY = new Font("Malgun Gothic", Font.BOLD, 11);
     private static final Font STAT = new Font("Malgun Gothic", Font.PLAIN, 13);
@@ -212,20 +212,25 @@ public class GameWindow extends JFrame
 
     private void showHelp()
     {
-        JOptionPane.showMessageDialog(this,
-                "지도에서 길을 골라 올라가며 15층의 보스를 쓰러뜨리면 클리어입니다.\n"
-                + "● 일반, ◆ 정예, ★ 보스, ✚ 이벤트. 체력은 다음 층으로 이어지고, 방어도와 마나는 전투가 끝나면 가득 찹니다.\n이벤트 칸은 보스 바로 아래 층에 있고, 들어가면 상점과 여관 중 하나를 고릅니다. 전투 대신 이벤트 칸으로 길을 짤 수 있습니다. 여관은 모든 팀원의 체력을 25% 회복하고 피로도를 없앱니다.\n전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다. 정예는 B등급, 보스는 A등급까지의 장비가 반드시 나옵니다. 상점에서 골드로 장비를 삽니다.\n\n"
-                + "공격과 스킬: 하단 버튼 클릭 또는 숫자 키 1~6\n"
-                + "행동을 고르면 화살표가 따라옵니다. 대상을 클릭하세요 (어느 적이든 고를 수 있습니다, Esc / 우클릭: 취소)\n"
-                + "성기사가 지킬 아군은 매 전투가 시작될 때 고릅니다.\n"
-                + "합동 공격: 아군이 공격하면 민첩 직업(발키리 등)이 자신의 민첩 수치(%)만큼의 확률로 함께 공격합니다. 한 라운드에 한 번\n"
-                + "게임을 시작할 때 아군 3명을 고릅니다 (고른 순서대로 앞에서부터 섭니다)\n"
-                + "전투가 끝나면 방어도와 마나가 가득 차고, 마나는 행동을 마칠 때마다 2씩 차오릅니다. 체력은 이어집니다.\n"
-                + "피로도: 스테이지(전투와 이벤트 칸 모두)를 하나 지날 때마다 1스택씩 쌓이고, 스택당 아군이 주는 피해가 2% 줄어듭니다. 여관에서 쉬면 모두 사라집니다.\n"
-                + "상태 확인: 캐릭터 위에 마우스 올리기\n"
-                + "적 머리 위: 다음 행동. 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복",
-                "게임 방법", JOptionPane.PLAIN_MESSAGE);
+        GameDialog.inform(this, "게임 방법", HELP);
     }
+
+    private static final String HELP = "<div style='width:520px'>"
+            + "<b><font color='#E3B74D'>진행</font></b><br>"
+            + "· 지도에서 길을 골라 올라가 15층의 보스를 쓰러뜨리면 클리어 (● 일반, ◆ 정예, ★ 보스, ✚ 이벤트)<br>"
+            + "· 아군 3명을 고르며, 고른 순서대로 앞에서부터 섭니다<br>"
+            + "· 체력은 이어지고, 방어도와 마나는 전투가 끝나면 가득 찹니다<br>"
+            + "· 이벤트 칸에서는 상점(장비 구입)과 여관(체력 25% 회복, 피로도 제거) 중 하나를 고릅니다<br><br>"
+            + "<b><font color='#E3B74D'>전투</font></b><br>"
+            + "· 하단 버튼 또는 숫자 키 1~6으로 행동을 고르고 대상을 클릭 (Esc / 우클릭: 취소)<br>"
+            + "· 합동 공격: 아군이 공격하면 민첩 직업이 민첩 수치(%)의 확률로 함께 공격 (한 라운드에 한 번)<br>"
+            + "· 마나는 행동을 마칠 때마다 2씩 차오릅니다<br>"
+            + "· 피로도: 스테이지를 지날 때마다 1스택, 스택당 아군 피해 -2%<br><br>"
+            + "<b><font color='#E3B74D'>화면 읽기</font></b><br>"
+            + "· 적 머리 위는 다음 행동: 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복<br>"
+            + "· 캐릭터에 마우스를 올리면 능력치와 걸린 효과의 설명이 나옵니다<br>"
+            + "· 전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다 (정예 B등급, 보스 A등급까지 확정)"
+            + "</div>";
 
     /* 새 게임: 함께할 아군 3명을 고르고, 지도에서 길을 고르면 시작한다. 파티 선택을 취소하면 아무것도 바뀌지 않는다.
        성기사가 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
@@ -257,8 +262,8 @@ public class GameWindow extends JFrame
         while (node == null)
         {
             node = MapDialog.show(this, run, true);
-            if (node == null && JOptionPane.showConfirmDialog(this, "스테이지를 고르지 않았습니다. 게임을 종료할까요?",
-                    "지도", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+            if (node == null && GameDialog.choose(this, "지도", "스테이지를 고르지 않았습니다. 게임을 종료할까요?",
+                    "종료한다", "돌아간다") == 0)
             {
                 System.exit(0);
             }
@@ -279,13 +284,12 @@ public class GameWindow extends JFrame
     /* 이벤트 칸: 상점과 여관 중 하나를 고른다. 창을 그냥 닫으면 다시 묻는다. */
     private void eventStage()
     {
-        String[] options = { "상점", "여관" };
         int pick = -1;
         while (pick < 0)
         {
-            pick = JOptionPane.showOptionDialog(this,
-                    "이벤트입니다. 무엇을 할까요?" + '\n' + "상점: 골드로 장비를 산다" + '\n' + "여관: 모든 팀원의 체력을 25% 회복하고 피로도를 모두 없앤다 (지금 피로도 " + run.getFatigue() + ")",
-                    "이벤트", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+            pick = GameDialog.choose(this, "이벤트", "무엇을 할까요?", List.of(
+                    new GameDialog.Choice("상점", "골드로 장비를 산다\n보유 골드 " + run.getGold(), null),
+                    new GameDialog.Choice("여관", "모두 체력 25% 회복\n피로도 제거 (지금 " + run.getFatigue() + ")", null)));
         }
         if (pick == 0)
         {
@@ -296,8 +300,8 @@ public class GameWindow extends JFrame
         {
             int cleared = run.stayAtInn();
             appendLog("여관에서 쉬었다: 모든 팀원의 체력을 25% 회복" + (cleared > 0 ? ", 피로도 " + cleared + "스택 제거" : ""));
-            JOptionPane.showMessageDialog(this, "여관에서 쉬었습니다." + '\n' + "모든 팀원이 최대 체력의 25%를 회복했습니다." + '\n'
-                    + (cleared > 0 ? "피로도 " + cleared + "스택이 모두 사라졌습니다." : "사라질 피로도가 없었습니다."), "여관", JOptionPane.INFORMATION_MESSAGE);
+            GameDialog.inform(this, "여관", "<center>모든 팀원이 최대 체력의 25%를 회복했습니다.<br>"
+                    + (cleared > 0 ? "피로도 " + cleared + "스택이 모두 사라졌습니다." : "사라질 피로도가 없었습니다.") + "</center>");
         }
     }
 
@@ -323,6 +327,7 @@ public class GameWindow extends JFrame
         chooseGuard();
         session = run.startStage(node, this::appendLog);
         scene.setSession(session);
+        scene.setLevel(node.getLevel());
         session.addListener(this::onEvent);
         refreshHud();
         proceed();
@@ -478,10 +483,13 @@ public class GameWindow extends JFrame
         {
             return;     // 성기사가 파티에 없거나 쓰러졌으면 지킬 아군을 고르지 않는다
         }
-        String[] names = allies.stream().map(PartyMember::getName).toArray(String[]::new);
-        int pick = JOptionPane.showOptionDialog(this,
-                "이번 전투에서 성기사가 지켜 줄 아군을 고르세요.\n(그 아군의 체력 피해를 성기사가 대신 받습니다)",
-                "성기사 패시브 (빛의 가호)", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+        List<GameDialog.Choice> choices = new ArrayList<>();
+        for (PartyMember m : allies)
+        {
+            choices.add(new GameDialog.Choice(m.getName(), "체력 " + m.getHealthPoint() + "/" + m.getMaxHealth(), m));
+        }
+        int pick = GameDialog.choose(this, "빛의 가호",
+                "<center>이번 전투에서 성기사가 지켜 줄 아군을 고르세요.<br>그 아군의 체력 피해를 성기사가 대신 받습니다.</center>", choices);
         PartyMember guarded = allies.get(Math.max(pick, 0));
         paladin.guard(guarded);
         appendLog("성기사가 " + guarded.getName() + "을(를) 지킨다.");
@@ -690,30 +698,37 @@ public class GameWindow extends JFrame
             if (potion != null)
             {
                 // 다락방 의사의 기본 공격은 먼저 만든 물약을 던지는 것이다
-                addButton(new SkillButton("물약", potion.label(), new Color(0x4FA66B), true,
+                addButton(new SkillButton("물약", "", new Color(0x4FA66B), true,
                         "먼저 만든 물약(" + potion.label() + ")을 " + (potion.isHarmful() ? "적" : "아군") + "에게 던진다",
                         () -> aim(potion.isHarmful() ? Skill.Target.ENEMY : Skill.Target.ALLY, "물약 던지기",
-                                target -> perform(() -> session.throwPotion(target)))));
+                                target -> perform(() -> session.throwPotion(target))))
+                        .summary(potion.label(), potion.isHarmful() ? "적에게" : "아군에게"));
             }
             else
             {
                 addButton(new SkillButton("공격", "적 선택",
                         new Color(0xB5322B), true, "고른 적을 공격한다 (힘만큼 피해)",
-                        () -> aim(Skill.Target.ENEMY, "공격", target -> perform(() -> session.basicAttack(target)))));
+                        () -> aim(Skill.Target.ENEMY, "공격", target -> perform(() -> session.basicAttack(target))))
+                        .summary("적 1명", "피해 " + m.damageOf(m.getStrength())));
             }
             for (Skill s : m.getSkills())
             {
-                String sub = "MP " + s.getManaCost() + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");
+                SkillText text = SkillText.of(s.getName());
+                String cost = text != null && text.cost != null ? text.cost : "MP " + s.getManaCost();
+                String sub = cost + (s.getCooldownLeft() > 0 ? " · 쿨 " + s.getCooldownLeft() : "");
                 String why = s.unusableReason(m);
                 boolean ok = why == null;
-                String tip = ok ? "마나 " + s.getManaCost() + " 소모" : why;
-                addButton(new SkillButton(s.getName(), sub, GOLD_DIM, ok, tip, () -> onSkill(s)));
+                String tip = "<html><div style='width:260px'><b>" + s.getName() + "</b> (" + cost + ")"
+                        + (text != null ? "<br>" + text.detail : "")
+                        + (ok ? "" : "<br><font color='#B03020'>" + why + "</font>") + "</div></html>";
+                SkillButton button = new SkillButton(s.getName(), sub, GOLD_DIM, ok, tip, () -> onSkill(s));
+                addButton(text != null ? button.summary(text.line1, text.line2) : button);
             }
             skillBar.add(Box.createHorizontalStrut(8));
             int sentence = (int) m.getEffects().total(StatusEffect.Type.SENTENCE);
             addButton(new SkillButton("턴 넘기기", sentence > 0 ? "선고 회피" : "", new Color(sentence > 0 ? 0xE0A030 : 0x666666), true,
                     sentence > 0 ? "선고를 받았다! 공격이나 스킬을 쓰면 " + sentence + " 피해. 턴을 넘기면 무사하다" : "아무것도 하지 않고 턴을 넘긴다",
-                    () -> perform(session::skipTurn)));
+                    () -> perform(session::skipTurn)).summary("아무것도", "하지 않음"));
         }
         skillBar.revalidate();
         skillBar.repaint();
@@ -731,6 +746,7 @@ public class GameWindow extends JFrame
     {
         private final String title;
         private final String sub;
+        private String[] summary = {};      // 버튼 가운데에 보여 주는 효과 요약
         private final Color ring;
         private final boolean enabled;
         private final Runnable action;
@@ -744,7 +760,7 @@ public class GameWindow extends JFrame
             this.ring = ring;
             this.enabled = enabled;
             this.action = action;
-            setPreferredSize(new Dimension(82, 108));
+            setPreferredSize(new Dimension(104, 136));
             setToolTipText(tip);
             addMouseListener(new MouseAdapter()
             {
@@ -768,6 +784,12 @@ public class GameWindow extends JFrame
                     trigger();
                 }
             });
+        }
+
+        SkillButton summary(String... lines)
+        {
+            this.summary = lines;
+            return this;
         }
 
         void setKey(int key)
@@ -799,24 +821,31 @@ public class GameWindow extends JFrame
 
             // 아이콘: 이름의 첫 글자를 둥근 틀에 넣는다
             g.setColor(new Color(0x0C0908));
-            g.fill(new Ellipse2D.Float(w / 2f - 25, 12, 50, 50));
+            g.fill(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
             g.setColor(enabled ? ring : ring.darker().darker());
             g.setStroke(new java.awt.BasicStroke(3f));
-            g.draw(new Ellipse2D.Float(w / 2f - 25, 12, 50, 50));
+            g.draw(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
             g.setFont(GLYPH);
             FontMetrics fm = g.getFontMetrics();
             String glyph = title.substring(0, 1);
             g.setColor(enabled ? new Color(0xEBDDB5) : new Color(0x6A6252));
-            g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 45);
+            g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 35);
 
             g.setFont(BUTTON_TITLE);
             fm = g.getFontMetrics();
             g.setColor(enabled ? PARCH : new Color(0x7A7260));
-            g.drawString(title, (w - fm.stringWidth(title)) / 2, 80);
+            g.drawString(title, (w - fm.stringWidth(title)) / 2, 63);
+            g.setFont(BUTTON_SUMMARY);
+            fm = g.getFontMetrics();
+            g.setColor(enabled ? new Color(0xE8C98A) : new Color(0x6E6650));
+            for (int i = 0; i < summary.length; i++)
+            {
+                g.drawString(summary[i], (w - fm.stringWidth(summary[i])) / 2, 83 + i * 16);
+            }
             g.setFont(BUTTON_SUB);
             fm = g.getFontMetrics();
-            g.setColor(enabled ? new Color(0x9FB7D6) : new Color(0x666C75));
-            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, 96);
+            g.setColor(enabled ? new Color(0x9FB7D6) : new Color(0x8A6A60));
+            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, h - 10);
 
             g.setFont(BUTTON_KEY);
             g.setColor(GOLD);

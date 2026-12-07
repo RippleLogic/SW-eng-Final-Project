@@ -68,13 +68,16 @@ class ScenePanel extends JPanel
     private static final Font UI = new Font("Malgun Gothic", Font.PLAIN, 12);
     private static final Font TURN = new Font("Batang", Font.BOLD, 21);
     private static final Font UI_BOLD = new Font("Malgun Gothic", Font.BOLD, 13);
-    private static final Font NUM = new Font("Malgun Gothic", Font.BOLD, 10);
+    private static final Font NUM = new Font("Malgun Gothic", Font.BOLD, 12);
+    private static final Font CHIP = new Font("Malgun Gothic", Font.BOLD, 11);
+    private static final int BAR_WIDTH = 122;
     private static final Font FLOAT = new Font("Batang", Font.BOLD, 30);
     private static final int PILLAR_STEP = 240;
 
     // 변하지 않는 그림은 한 번만 그려 두고 재사용한다
     private BufferedImage backdrop = null;
     private BufferedImage vignette = null;
+    private BufferedImage scenery = null;      // 이번 층의 배경 그림. 없으면 직접 그린 던전을 쓴다
 
     private BattleSession session;
     private Skill.Target aim = null;           // 대상을 고르는 중이면 그 종류, 아니면 null
@@ -196,6 +199,13 @@ class ScenePanel extends JPanel
         impactAt = 0;
         banner = null;
         setTargeting(null, null);
+    }
+
+    /* 층에 맞는 배경 그림을 고른다. 파일이 없는 구간은 직접 그린 던전 배경이 나온다. */
+    void setLevel(int level)
+    {
+        scenery = Backdrops.get(Backdrops.nameFor(level));
+        backdrop = null;
     }
 
     void setListener(TargetPick listener)
@@ -414,7 +424,12 @@ class ScenePanel extends JPanel
               .append("<br>공격력 ").append(m.getAttack())
               .append("<br>다음 행동: ").append(IntentIcon.describe(m, session.getAllies()));
         }
-        sb.append("<br>상태: ").append(BattleSession.effectsText(c)).append("</html>");
+        for (StatusEffect effect : c.getEffects().getAll())
+        {
+            sb.append("<br><font color='").append(effect.isDebuff() ? "#B03020" : "#207030").append("'><b>")
+              .append(effect.label()).append("</b></font> : ").append(effect.description());
+        }
+        sb.append("</html>");
         return sb.toString();
     }
 
@@ -496,8 +511,8 @@ class ScenePanel extends JPanel
         backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h));
         g.drawImage(backdrop, 0, 0, w, h, null);
 
-        // 횃불 (기둥 두 개마다 하나)
-        for (int x = 40; x < w + PILLAR_STEP; x += PILLAR_STEP * 2)
+        // 횃불 (기둥 두 개마다 하나). 배경 그림이 있으면 그리지 않는다
+        for (int x = 40; scenery == null && x < w + PILLAR_STEP; x += PILLAR_STEP * 2)
         {
             double flick = 0.85 + 0.15 * Math.sin(now / 90.0 + x);
             int ty = (int) (gy * 0.36);
@@ -525,6 +540,11 @@ class ScenePanel extends JPanel
     private void paintBackdrop(Graphics2D g, int w, int h)
     {
         int gy = groundY();
+        if (scenery != null)
+        {
+            paintScenery(g, w, h, gy);
+            return;
+        }
         g.setPaint(new GradientPaint(0, 0, new Color(0x070504), 0, gy, new Color(0x2A1E17)));
         g.fillRect(0, 0, w, gy);
         g.setPaint(new GradientPaint(0, gy, new Color(0x1C1510), 0, h, new Color(0x080605)));
@@ -553,6 +573,14 @@ class ScenePanel extends JPanel
             int y = gy + (int) ((h - gy) * Math.pow(i / 5.0, 1.7));
             g.drawLine(0, y, w, y);
         }
+    }
+
+    /* 배경 그림을 화면에 꽉 채우고, 그림 속 바닥이 유닛의 발밑에 오도록 위아래를 맞춘다 */
+    private void paintScenery(Graphics2D g, int w, int h, int gy)
+    {
+        Backdrops.cover(g, scenery, 0, 0, w, h, 0.72, gy);
+        g.setColor(new Color(0, 0, 0, 45));      // 유닛과 글자가 잘 보이도록 살짝 어둡게
+        g.fillRect(0, 0, w, h);
     }
 
     private void paintVignette(Graphics2D g, int w, int h)
@@ -797,9 +825,9 @@ class ScenePanel extends JPanel
 
     private void paintInfo(Graphics2D g, Combatant c, int x, int gy, boolean active, boolean dead, boolean ally)
     {
-        int bw = 96;
+        int bw = BAR_WIDTH;
         int bx = x - bw / 2;
-        int y = gy + 14;
+        int y = gy + 12;
         g.setFont(UI_BOLD);
         boolean elite = c instanceof Monster && ((Monster) c).getGrade() == Monster.Grade.ELITE;
         String name = elite ? "◆ " + c.getName() : c.getName();
@@ -813,65 +841,95 @@ class ScenePanel extends JPanel
         if (ally)
         {
             PartyMember p = (PartyMember) c;
-            bar(g, bx, y, bw, 13, p.getHealthPoint(), p.getMaxHealth(), new Color(0xB5322B), "체력 " + p.getHealthPoint());
-            y += 15;
-            bar(g, bx, y, bw, 10, p.getArmor(), p.getMaxArmor(), new Color(0x7D8C97), "방어 " + p.getArmor());
-            y += 12;
-            bar(g, bx, y, bw, 10, p.getMana(), p.getMaxMana(), new Color(0x3A74B8), "마나 " + p.getMana());
-            y += 14;
+            bar(g, bx, y, bw, 17, p.getHealthPoint(), p.getMaxHealth(), new Color(0xB5322B),
+                    "체력 " + p.getHealthPoint() + "/" + p.getMaxHealth());
+            y += 19;
+            bar(g, bx, y, bw, 14, p.getArmor(), p.getMaxArmor(), new Color(0x66757F), "방어 " + p.getArmor());
+            y += 16;
+            bar(g, bx, y, bw, 14, p.getMana(), p.getMaxMana(), new Color(0x2F62A0), "마나 " + p.getMana());
+            y += 17;
             if (p.getExtraStat() != null)
             {
                 drawShadowed(g, p.getExtraStat(), x, y + 10, new Color(0xB98BF0));   // 직업 전용 자원(정신력)은 숫자로만
-                y += 14;
+                y += 15;
             }
         }
         else
         {
             Monster m = (Monster) c;
-            bar(g, bx, y, bw, 13, m.getHealth(), m.getMaxHealth(), new Color(0xB5322B), "체력 " + m.getHealth());
-            y += 15;
-            bar(g, bx, y, bw, 10, m.getArmor(), m.getMaxArmor(), new Color(0x7D8C97), "방어 " + m.getArmor());
-            y += 14;
+            bar(g, bx, y, bw, 17, m.getHealth(), m.getMaxHealth(), new Color(0xB5322B),
+                    "체력 " + m.getHealth() + "/" + m.getMaxHealth());
+            y += 19;
+            bar(g, bx, y, bw, 14, m.getArmor(), m.getMaxArmor(), new Color(0x66757F), "방어 " + m.getArmor());
+            y += 17;
         }
-        // 상태 효과 아이콘
-        List<StatusEffect> list = c.getEffects().getAll();
-        int n = list.size();
-        int iconW = 24;
-        int ix = x - (n * (iconW + 2)) / 2;
-        for (StatusEffect e : list)
+        paintEffects(g, c.getEffects().getAll(), x, y);
+    }
+
+    /* 상태 효과를 이름과 남은 턴이 적힌 이름표로 그린다. 한 줄에 다 안 들어가면 다음 줄로 넘긴다. */
+    private void paintEffects(Graphics2D g, List<StatusEffect> list, int cx, int y)
+    {
+        g.setStroke(new BasicStroke(1f));
+        g.setFont(CHIP);
+        FontMetrics fm = g.getFontMetrics();
+        List<StatusEffect> row = new ArrayList<>();
+        int width = 0;
+        for (int i = 0; i <= list.size(); i++)
         {
-            boolean bad = e.isDebuff();
-            g.setColor(bad ? new Color(0x5A1A17) : new Color(0x1E4A27));
-            g.fillRoundRect(ix, y, iconW, 16, 5, 5);
-            g.setColor(bad ? new Color(0xD65A4A) : new Color(0x6FCF7C));
-            g.drawRoundRect(ix, y, iconW, 16, 5, 5);
-            g.setFont(NUM);
-            String t = shortName(e.getType()) + (e.getType() == StatusEffect.Type.MARK ? "" : e.getTurnsLeft());
-            FontMetrics fm = g.getFontMetrics();
-            g.setColor(Color.WHITE);
-            g.drawString(t, ix + (iconW - fm.stringWidth(t)) / 2, y + 12);
-            ix += iconW + 2;
+            int w = i < list.size() ? fm.stringWidth(chipText(list.get(i))) + 10 : 0;
+            if (i == list.size() || (!row.isEmpty() && width + w > BAR_WIDTH + 8))
+            {
+                int x = cx - (width - 3) / 2;
+                for (StatusEffect e : row)
+                {
+                    String t = chipText(e);
+                    int cw = fm.stringWidth(t) + 10;
+                    boolean bad = e.isDebuff();
+                    g.setColor(bad ? new Color(0x6A1E1A) : new Color(0x1F5229));
+                    g.fillRoundRect(x, y, cw, 16, 6, 6);
+                    g.setColor(bad ? new Color(0xE0705E) : new Color(0x7FDB8C));
+                    g.drawRoundRect(x, y, cw, 16, 6, 6);
+                    g.setColor(Color.WHITE);
+                    g.drawString(t, x + 5, y + 12);
+                    x += cw + 3;
+                }
+                row.clear();
+                width = 0;
+                y += 18;
+            }
+            if (i < list.size())
+            {
+                row.add(list.get(i));
+                width += w + 3;
+            }
         }
+    }
+
+    /* 이름표에 쓰는 짧은 글. 턴 수가 정해지지 않은 표적은 이름만 */
+    private static String chipText(StatusEffect e)
+    {
+        String name = shortName(e.getType());
+        return e.getType() == StatusEffect.Type.MARK ? name : name + " " + e.getTurnsLeft();
     }
 
     private static String shortName(StatusEffect.Type t)
     {
         switch (t)
         {
-            case STUN:            return "기";
-            case ATTACK_DOWN:     return "약";
-            case ATTACK_NULLIFY:  return "무";
-            case INTELLIGENCE_UP: return "지";
-            case DAMAGE_UP:       return "공";
-            case POISON:          return "독";
-            case BAIT:            return "미";
-            case FEAR:            return "포";
-            case UNTARGETABLE:    return "은";
-            case IMPRISON:        return "감";
-            case MARK:            return "표";
-            case SENTENCE:        return "선";
+            case STUN:            return "기절";
+            case ATTACK_DOWN:     return "약화";
+            case ATTACK_NULLIFY:  return "공격무효";
+            case INTELLIGENCE_UP: return "지능↑";
+            case DAMAGE_UP:       return "피해↑";
+            case POISON:          return "중독";
+            case BAIT:            return "미끼";
+            case FEAR:            return "공포";
+            case UNTARGETABLE:    return "은신";
             case TRAP:            return "덫";
-            default:              return "강";
+            case IMPRISON:        return "감금";
+            case MARK:            return "표적";
+            case SENTENCE:        return "선고";
+            default:              return "스킬↑";
         }
     }
 

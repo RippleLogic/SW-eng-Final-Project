@@ -219,7 +219,7 @@ class PartySelectDialog extends JDialog
         }
     }
 
-    /* 직업 카드: 이름, 속성과 주 스탯, 능력치, 스킬 이름 */
+    /* 직업 카드: 왼쪽에 그림, 오른쪽에 이름, 속성과 주 스탯, 능력치, 패시브, 스킬 이름. 마우스를 올리면 스킬 설명 */
     private class JobCard extends JComponent
     {
         private final Job job;
@@ -228,7 +228,18 @@ class PartySelectDialog extends JDialog
         JobCard(Job job)
         {
             this.job = job;
-            setPreferredSize(new Dimension(300, 150));
+            setPreferredSize(new Dimension(300, 165));
+            StringBuilder tip = new StringBuilder("<html><div style='width:320px'><b>" + job.name + "</b>");
+            for (Skill s : job.sample.getSkills())
+            {
+                SkillText text = SkillText.of(s.getName());
+                if (text != null)
+                {
+                    tip.append("<br><b>").append(s.getName()).append("</b> (")
+                       .append(text.cost != null ? text.cost : "MP " + s.getManaCost()).append(") : ").append(text.detail);
+                }
+            }
+            setToolTipText(tip.append("</div></html>").toString());
             addMouseListener(new MouseAdapter()
             {
                 @Override
@@ -269,32 +280,35 @@ class PartySelectDialog extends JDialog
             g.setStroke(new BasicStroke(picked ? 3f : 2f));
             g.draw(new RoundRectangle2D.Float(1, 1, w - 3, h - 3, 10, 10));
 
-            g.setFont(new Font("Batang", Font.BOLD, 20));
+            // 직업 그림: 왼쪽 칸에, 발이 카드 아래쪽에 오게
+            Graphics2D f = (Graphics2D) g.create();
+            f.setClip(4, 4, 118, h - 8);
+            f.translate(63, h - 14);
+            double scale = Math.min(0.64, (h - 24) / 210.0);
+            f.scale(scale, scale);
+            Figures.draw(f, job.sample, 0);
+            f.dispose();
+
+            int x = 128;
+            PartyMember m = job.sample;
+            g.setFont(new Font("Batang", Font.BOLD, 19));
             g.setColor(PARCH);
-            g.drawString(job.name, 14, 30);
+            g.drawString(job.name, x, 26);
             g.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
             g.setColor(new Color(0x9FB7D6));
-            g.drawString(job.attribute + " 속성 · " + job.mainStat, 16, 50);
-
-            PartyMember m = job.sample;
+            g.drawString(job.attribute + " 속성 · " + job.mainStat, x, 43);
             g.setColor(new Color(0xCDBF9B));
-            g.drawString("체력 " + m.getHealthPoint() + "   방어 " + m.getArmor() + "   마나 " + m.getMaxMana(), 16, 74);
-            g.drawString("힘 " + m.getStrength() + "   지능 " + m.getIntelligence() + "   민첩 " + m.getAgility(), 16, 92);
-
-            StringBuilder skills = new StringBuilder();
+            g.drawString("체력 " + m.getHealthPoint() + "  방어 " + m.getArmor() + "  마나 " + m.getMaxMana(), x, 63);
+            g.drawString("힘 " + m.getStrength() + "  지능 " + m.getIntelligence() + "  민첩 " + m.getAgility(), x, 79);
+            g.setColor(new Color(0x9FD6A7));
+            g.drawString("패시브  " + m.getPassiveName(), x, 100);
+            g.setColor(PARCH);
+            int line = 118;
             for (Skill s : m.getSkills())
             {
-                skills.append(skills.length() == 0 ? "" : " · ").append(s.getName());
+                g.drawString("· " + s.getName(), x, line);
+                line += 16;
             }
-            g.setColor(m.getSkills().size() == 3 ? PARCH : new Color(0xB5322B));
-            String line = skills.length() == 0 ? "스킬 준비 중" : skills.toString();
-            if (skills.length() > 0 && m.getSkills().size() < 3)
-            {
-                line += "  (나머지 준비 중)";
-            }
-            g.drawString(line, 16, 114);
-            g.setColor(m.getPassiveName() != null ? new Color(0x9FD6A7) : new Color(0xB5322B));
-            g.drawString(m.getPassiveName() != null ? "패시브  " + m.getPassiveName() : "패시브 준비 중", 16, 134);
 
             if (picked)
             {

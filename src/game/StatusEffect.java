@@ -72,6 +72,29 @@ public class StatusEffect
         return text + "(" + turnsLeft + "턴)";
     }
 
+    /* 마우스를 올렸을 때 보여 주는 효과 설명 */
+    public String description()
+    {
+        long pct = Math.round(value * 100);
+        switch (type)
+        {
+            case STUN:            return "다음 행동을 하지 못한다";
+            case FEAR:            return "겁에 질려 다음 행동을 하지 못한다";
+            case ATTACK_DOWN:     return "주는 피해가 " + pct + "% 줄어든다";
+            case ATTACK_NULLIFY:  return "다음 공격 1회가 무효가 된다";
+            case INTELLIGENCE_UP: return "지능이 " + pct + "% 늘어난다";
+            case DAMAGE_UP:       return "주는 피해가 " + pct + "% 늘어난다";
+            case SKILL_BOOST:     return "스킬 피해와 회복량이 " + pct + "% 늘어난다";
+            case POISON:          return "행동을 마칠 때마다 " + (int) value + " 피해";
+            case TRAP:            return "공격하려 하면 취소되고 " + (int) value + " 피해를 받고 기절한다";
+            case BAIT:            return "다음 적의 공격이 몰리고, 피해는 40%만 받는다";
+            case UNTARGETABLE:    return "적이 공격 대상으로 고르지 않는다";
+            case IMPRISON:        return "갇혀서 행동하지 못하고 차례마다 " + (int) value + " 피해";
+            case MARK:            return "적의 단일 공격이 모두 이 아군에게 향한다";
+            default:              return "다음 차례에 공격이나 스킬을 쓰면 " + (int) value + " 피해. 턴을 넘기면 무사";
+        }
+    }
+
     public boolean isDebuff()
     {
         return type == Type.STUN || type == Type.ATTACK_DOWN || type == Type.ATTACK_NULLIFY
