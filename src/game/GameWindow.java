@@ -129,17 +129,6 @@ public class GameWindow extends JFrame
         equipButton.addActionListener(e -> openEquipment());
         JPanel buttonsTop = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         buttonsTop.setOpaque(false);
-        JButton sound = new JButton("소리 켬");
-        sound.setFocusable(false);
-        sound.setForeground(GOLD);
-        sound.setBackground(new Color(0x2A211B));
-        sound.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
-        sound.addActionListener(e ->
-        {
-            Sound.setMuted(!Sound.isMuted());
-            sound.setText(Sound.isMuted() ? "소리 끔" : "소리 켬");
-        });
-        buttonsTop.add(sound);
         buttonsTop.add(equipButton);
         buttonsTop.add(mapButton);
         buttonsTop.add(restart);
@@ -1025,7 +1014,6 @@ public class GameWindow extends JFrame
         {
             if (enabled)
             {
-                Sound.play("click");
                 action.run();
             }
         }

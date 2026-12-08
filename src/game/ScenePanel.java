@@ -352,7 +352,6 @@ class ScenePanel extends JPanel
             {
                 long at = afterImpact();
                 pulses.put(p, at);
-                Sound.play("dark", at - System.currentTimeMillis());
                 for (Monster m : fieldTargets((PressureTank) p))
                 {
                     fx.sparks(at, unitX(m), footY() - 8, new Color(0xB45CFF), 18, -90);
@@ -370,8 +369,6 @@ class ScenePanel extends JPanel
         }
         long at = System.currentTimeMillis() + 120;
         trapShut.put(c, at);
-        Sound.play("shatter", 160);
-        Sound.play("heavy", 180);
         fx.sparks(at + 90, unitX(c), footY() - (int) (45 * scale()), new Color(0xFFE0A0), 34, -40);
         fx.sparks(at + 90, unitX(c), footY() - (int) (45 * scale()), new Color(0xC8201A), 18, 0);
         hits.put(c, at + 90);
@@ -427,8 +424,6 @@ class ScenePanel extends JPanel
         Motion m = new Motion(actor, null, List.of(actor), new Color(0xB070FF), now);
         m.flight = TideFx.RISE_MS + TideFx.TRAVEL_MS - 300;      // 다음 행동은 파도가 다 지나간 뒤에
         motions.add(m);
-        Sound.play("magic");
-        Sound.play("quake", TideFx.RISE_MS);
         long middle = now;
         for (int i = 0; i < foes.size(); i++)
         {
@@ -440,7 +435,6 @@ class ScenePanel extends JPanel
             }
             hits.put(foe, at);
             fx.sparks(at, unitX(foe), chestY(foe), new Color(0xC890FF), 30, -50);
-            Sound.play("hit", at - now);
         }
         impactAt = Math.max(impactAt, middle);
         quake(middle, 9);
@@ -455,7 +449,6 @@ class ScenePanel extends JPanel
         skillColor = element.equals("holy") ? new Color(0xFFD35A) : element.equals("dark") ? new Color(0xB878FF)
             : element.equals("enemy") ? new Color(0xFF4A3A) : new Color(0xFF9A3C);
         skillSince = System.currentTimeMillis();
-        Sound.play(element.equals("holy") ? "holy" : "dark");
     }
 
     void skillDone()
@@ -643,11 +636,9 @@ class ScenePanel extends JPanel
     {
         long at = afterImpact();
         fx.sparks(at, unitX(c), chestY(c), new Color(0xC8201A), Math.min(24, 5 + amount / 3), 0);
-        Sound.play(amount >= 20 ? "heavy" : "hit", at - System.currentTimeMillis());
         if (armorBroken)
         {
             fx.shatter(at, unitX(c), chestY(c));
-            Sound.play("shatter", at - System.currentTimeMillis());
             floater(c, "방어 파괴", new Color(0xCFE0EE));
         }
         if (amount >= 20)
@@ -658,13 +649,11 @@ class ScenePanel extends JPanel
 
     void restored(Combatant c, boolean mana)
     {
-        Sound.play("heal", afterImpact() - System.currentTimeMillis());
         fx.restore(afterImpact(), unitX(c), footY(), heightOnScreen(c), mana ? new Color(0x6FB4FF) : new Color(0x7CEB8A));
     }
 
     void guarded(Combatant c)
     {
-        Sound.play("guard", afterImpact() - System.currentTimeMillis());
         fx.shield(afterImpact(), unitX(c), chestY(c));
     }
 
@@ -685,11 +674,6 @@ class ScenePanel extends JPanel
         m.flight = DRAW_MS + flight;
         m.skill = skillMode;
         motions.add(m);
-        Sound.play(kind.equals("arrow") ? "arrow" : kind.equals("orb") ? "magic" : "potion", delay + DRAW_MS);
-        if (kind.equals("flask"))
-        {
-            Sound.play("glass", delay + m.flight);
-        }
         impactAt = Math.max(impactAt, start + m.flight);
         weapon(actor, target, start + m.flight);
         long release = start + DRAW_MS;
@@ -824,7 +808,6 @@ class ScenePanel extends JPanel
     void burst(List<? extends Combatant> targets, String element)
     {
         long at = Math.max(System.currentTimeMillis() + 300, impactAt);
-        Sound.play(element.equals("holy") ? "holy" : element.equals("dark") ? "dark" : "slash", 150);
         for (Combatant c : targets)
         {
             if (element.equals("holy"))
@@ -860,7 +843,6 @@ class ScenePanel extends JPanel
             return;
         }
         int far = unitX(targets.get(targets.size() - 1));
-        Sound.play("quake", 120);
         fx.shockwave(System.currentTimeMillis() + 120, unitX(actor), far - 60, footY());
         quake(System.currentTimeMillis() + 400, 9);
     }
@@ -872,7 +854,6 @@ class ScenePanel extends JPanel
         reward = text;
         rewardSince = at;
         overlay.coins(at, getWidth() / 2, (int) (getHeight() * 0.82), 34);
-        Sound.play("coins", at - System.currentTimeMillis() + 500);
     }
 
     private void paintReward(Graphics2D g, int w, int h, long now)
@@ -1016,7 +997,6 @@ class ScenePanel extends JPanel
         this.banner = text;
         this.bannerColor = color;
         this.bannerSince = System.currentTimeMillis() + busyFor();
-        Sound.play(text.startsWith("전") ? "lose" : "win", busyFor() + 250);
     }
 
     /* 유닛 머리 위에 숫자를 띄운다 */
@@ -1056,7 +1036,6 @@ class ScenePanel extends JPanel
         swung.skill = skillMode;
         motions.add(swung);
         impactAt = Math.max(impactAt, start + IMPACT_MS);
-        Sound.play("slash", delay + SWING_MS);
         weapon(actor, target, start + IMPACT_MS);
     }
 
@@ -1083,7 +1062,6 @@ class ScenePanel extends JPanel
         this.callout = text;
         this.calloutColor = color;
         this.calloutSince = System.currentTimeMillis();
-        Sound.play("horn");
     }
 
     /* 방금 일어난 행동을 화면 위쪽에 잠시 알린다 */
@@ -1454,7 +1432,6 @@ class ScenePanel extends JPanel
             {
                 at = Math.max(now, impactAt);
                 fallen.put(c, at);
-                Sound.play("death", at - now);
                 fx.sparks(at, unitX(c), chestY(c), new Color(0x9A8E86), 26, -70);
                 quake(at, 7);
             }
@@ -1480,7 +1457,6 @@ class ScenePanel extends JPanel
         if (!appeared.containsKey(c))
         {
             appeared.put(c, now);       // 전투 중에 소환된 적
-            Sound.play("dark");
             fx.dark(now, x, gy, (int) (Figures.heightOf(c) * s));
             fx.sparks(now + 150, x, gy - 10, new Color(0xB07CE8), 24, -80);
         }
