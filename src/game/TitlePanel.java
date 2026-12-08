@@ -76,7 +76,7 @@ class TitlePanel extends JPanel
         int h = getHeight();
         int ground = (int) (h * 0.66);
         backdrop = ScenePanel.cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h, ground));
-        g.drawImage(backdrop, 0, 0, w, h, null);
+        ScenePanel.drawCached(g, backdrop, w, h);
 
         // 파티
         double scale = Math.max(0.6, h / 780.0);

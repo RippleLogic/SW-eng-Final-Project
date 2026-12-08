@@ -156,7 +156,7 @@ final class EndPanel extends JPanel
         int h = getHeight();
         // 배경은 크기가 바뀔 때만 새로 만든다 (매번 확대하면 느리다)
         backdrop = ScenePanel.cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h));
-        g.drawImage(backdrop, 0, 0, w, h, null);
+        ScenePanel.drawCached(g, backdrop, w, h);
 
         long now = System.currentTimeMillis();
         double t = (now - shownAt) / 1000.0;

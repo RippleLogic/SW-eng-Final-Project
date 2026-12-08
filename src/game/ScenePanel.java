@@ -83,7 +83,6 @@ class ScenePanel extends JPanel
 
     // 변하지 않는 그림은 한 번만 그려 두고 재사용한다
     private BufferedImage backdrop = null;
-    private BufferedImage vignette = null;
     private BufferedImage scenery = null;      // 이번 층의 배경 그림. 없으면 직접 그린 던전을 쓴다
 
     private BattleSession session;
@@ -1285,7 +1284,6 @@ class ScenePanel extends JPanel
             g.fillRect(0, 0, w, (int) (44 * zoom * heavy));
             g.fillRect(0, h - (int) (44 * zoom * heavy), w, (int) (44 * zoom * heavy) + 1);
         }
-        paintVignette(g, w, h);
         if (session != null)
         {
             paintHeader(g, w, now);
@@ -1298,6 +1296,25 @@ class ScenePanel extends JPanel
     }
 
     /* 화면 배율에 맞춘 크기의 이미지를 돌려준다. 크기가 바뀐 경우에만 painter로 새로 그린다. */
+    /* cached()로 만든 그림을 그린다. 화면 배율이 1.75배처럼 소수일 때 일반 drawImage는 그림을 한 픽셀씩 변환해서 매우 느리다.
+       그림은 이미 화면 픽셀 크기라서, 변환 없이 화면 좌표에 그대로 복사하면 훨씬 빠르다. 확대나 회전 중이면 예전 방식으로 그린다. */
+    static void drawCached(Graphics2D g, BufferedImage image, int w, int h)
+    {
+        AffineTransform t = g.getTransform();
+        boolean plain = t.getShearX() == 0 && t.getShearY() == 0 && t.getScaleX() > 0 && t.getScaleY() > 0;
+        if (plain && image.getWidth() == Math.round(w * t.getScaleX()) && image.getHeight() == Math.round(h * t.getScaleY()))
+        {
+            Graphics2D d = (Graphics2D) g.create();
+            d.setTransform(new AffineTransform());
+            d.drawImage(image, (int) Math.round(t.getTranslateX()), (int) Math.round(t.getTranslateY()), null);
+            d.dispose();
+        }
+        else
+        {
+            g.drawImage(image, 0, 0, w, h, null);
+        }
+    }
+
     static BufferedImage cached(BufferedImage old, Graphics2D g, int w, int h, int transparency,
                                  Consumer<Graphics2D> painter)
     {
@@ -1319,8 +1336,12 @@ class ScenePanel extends JPanel
     private void paintBackground(Graphics2D g, int w, int h, long now)
     {
         int gy = groundY();
-        backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h));
-        g.drawImage(backdrop, 0, 0, w, h, null);
+        backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig ->
+        {
+            paintBackdrop(ig, w, h);
+            bakeVignette(ig, w, h);
+        });
+        drawCached(g, backdrop, w, h);
 
         // 횃불 (기둥 두 개마다 하나). 배경 그림이 있으면 그리지 않는다
         for (int x = 40; scenery == null && x < w + PILLAR_STEP; x += PILLAR_STEP * 2)
@@ -1394,16 +1415,14 @@ class ScenePanel extends JPanel
         g.fillRect(0, 0, w, h);
     }
 
-    private void paintVignette(Graphics2D g, int w, int h)
+    /* 화면 가장자리를 어둡게 한다. 움직이지 않으므로 배경 그림에 한 번만 구워 넣는다.
+       (매 프레임 화면 전체에 반투명 그림을 덧그리면 화면 배율이 높은 컴퓨터에서 한 프레임의 3분의 1을 먹었다) */
+    private void bakeVignette(Graphics2D ig, int w, int h)
     {
-        vignette = cached(vignette, g, w, h, Transparency.TRANSLUCENT, ig ->
-        {
-            float radius = Math.max(w, h) * 0.75f;
-            ig.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
-                    new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
-            ig.fillRect(0, 0, w, h);
-        });
-        g.drawImage(vignette, 0, 0, w, h, null);
+        float radius = Math.max(w, h) * 0.75f;
+        ig.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
+                new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
+        ig.fillRect(0, 0, w, h);
     }
 
     /* 정예 뒤에서 천천히 일렁이는 검붉은 빛 */
