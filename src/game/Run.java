@@ -107,7 +107,7 @@ public class Run
     public Shop openShop()
     {
         useEvent();
-        return new Shop(this);
+        return new Shop(this, random);
     }
 
     private void useEvent()
@@ -160,6 +160,55 @@ public class Run
         inventory.add(equipment);
     }
 
+    /* 지금 파티의 주 스탯 계열들 (장비 드랍과 상점이 이 계열의 무기와 방어구를 우선한다) */
+    List<Equipment.Family> partyFamilies()
+    {
+        List<Equipment.Family> families = new ArrayList<>();
+        for (PartyMember m : party)
+        {
+            if (m.getFamily() != null && !families.contains(m.getFamily()))
+            {
+                families.add(m.getFamily());
+            }
+        }
+        return families;
+    }
+
+    /* 가방의 장비를 파티원에게 낀다. 원래 끼고 있던 장비는 가방으로 돌아간다. 전투 중에는 못 한다. */
+    public void equip(PartyMember member, Equipment item)
+    {
+        requireOutsideBattle();
+        if (!inventory.contains(item))
+        {
+            throw new IllegalArgumentException("가방에 없는 장비다: " + item.getName());
+        }
+        Equipment old = member.equip(item);
+        inventory.remove(item);
+        if (old != null)
+        {
+            inventory.add(old);
+        }
+    }
+
+    /* 파티원이 낀 장비를 벗어서 가방에 넣는다. 전투 중에는 못 한다. */
+    public void unequip(PartyMember member, Equipment.Slot slot)
+    {
+        requireOutsideBattle();
+        Equipment old = member.unequip(slot);
+        if (old != null)
+        {
+            inventory.add(old);
+        }
+    }
+
+    private void requireOutsideBattle()
+    {
+        if (state == State.BATTLE)
+        {
+            throw new IllegalStateException("전투 중에는 장비를 바꿀 수 없다");
+        }
+    }
+
     /* 가지고 있는 장비 (읽기 전용) */
     public List<Equipment> getInventory()
     {
@@ -186,7 +235,7 @@ public class Run
             return state;
         }
         fatigue++;                                            // 전투를 하나 깼으니 다음 스테이지부터 피로도 +1
-        lastLoot = Loot.roll(current.getKind(), random);      // 이긴 전투마다 골드와 장비
+        lastLoot = Loot.roll(current.getKind(), random, partyFamilies());      // 이긴 전투마다 골드와 장비
         gold += lastLoot.gold;
         if (lastLoot.equipment != null)
         {

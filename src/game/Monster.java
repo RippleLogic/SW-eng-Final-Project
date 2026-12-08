@@ -41,6 +41,8 @@ public abstract class Monster extends GameCharacter implements Combatant
     private int maxArmor;
     private int attack;
     private int armor;
+    private double damageScale = 1.0;     // 층이 오를수록 강해지는 몬스터의 피해 배율 (scale로 정한다)
+    private double healthScale = 1.0;
     private Monster protector = null;   // 나 대신 피해를 받아 주는 아군 몬스터
 
     private static final double BANNER_DAMAGE_UP = 0.25;
@@ -249,7 +251,22 @@ public abstract class Monster extends GameCharacter implements Combatant
         double rate = 1 + effects.total(StatusEffect.Type.DAMAGE_UP)
                         - effects.total(StatusEffect.Type.ATTACK_DOWN)
                         + (banner != null && !banner.isDead() ? BANNER_DAMAGE_UP : 0);
-        return (int) (base * Math.max(0, rate));
+        return (int) (base * Math.max(0, rate) * damageScale + 1e-9);
+    }
+
+    /* 난이도 조절: 체력과 피해를 배율만큼 키운다. 전투가 시작되기 전에 한 번 부른다. 보스의 페이즈 전환 체력도 같은 배율을 따른다. */
+    public void scale(double health, double damage)
+    {
+        healthScale = health;
+        damageScale = damage;
+        maxHealth = (int) Math.round(maxHealth * health);
+        setHealthPoint(maxHealth);
+    }
+
+    /* 보스의 페이즈 전환 같은 곳에서, 정해진 체력에 이 몬스터의 체력 배율을 곱한다 */
+    protected int scaledHealth(int health)
+    {
+        return (int) Math.round(health * healthScale);
     }
 
     /* 공격 1회. 공격 무효 효과가 있으면 소모하고 아무 일도 일어나지 않는다. */

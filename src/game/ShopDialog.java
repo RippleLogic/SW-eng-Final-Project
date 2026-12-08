@@ -98,9 +98,17 @@ class ShopDialog extends JDialog
         });
         JButton close = button("나가기");
         close.addActionListener(e -> dispose());
+        JButton manage = button("장비 관리");
+        manage.setToolTipText("산 장비를 파티원에게 낀다");
+        manage.addActionListener(e ->
+        {
+            EquipmentDialog.show(owner, run);
+            refresh();
+        });
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
         buttons.setOpaque(false);
         buttons.add(reroll);
+        buttons.add(manage);
         buttons.add(close);
         JPanel bottom = new JPanel(new GridLayout(2, 1, 0, 8));
         bottom.setOpaque(false);
@@ -110,7 +118,7 @@ class ShopDialog extends JDialog
         add(bottom, BorderLayout.SOUTH);
 
         refresh();
-        setSize(760, 640);
+        setSize(800, 740);
         setLocationRelativeTo(owner);
     }
 
@@ -132,7 +140,7 @@ class ShopDialog extends JDialog
         return b;
     }
 
-    private static Color gradeColor(Equipment.Grade grade)
+    static Color gradeColor(Equipment.Grade grade)
     {
         switch (grade)
         {
@@ -181,33 +189,47 @@ class ShopDialog extends JDialog
 
             // 등급 보석
             int cx = w / 2;
-            int cy = h / 2 - 24;
-            int r = Math.min(30, h / 4);
+            int r = Math.min(20, h / 7);
+            int cy = r + 12;
             Polygon gem = new Polygon(new int[] { cx, cx + r, cx + r, cx, cx - r, cx - r },
                     new int[] { cy - r - 4, cy - r / 2, cy + r / 2, cy + r + 4, cy + r / 2, cy - r / 2 }, 6);
             g.setPaint(new GradientPaint(cx - r, cy - r, grade, cx + r, cy + r, grade.darker().darker()));
             g.fill(gem);
             g.setColor(grade.brighter());
             g.draw(gem);
-            g.setFont(Fonts.title(28));
-            text(g, item.getGrade().name(), cx, cy + 10, Color.WHITE);
+            g.setFont(Fonts.title(24));
+            text(g, item.getGrade().name(), cx, cy + 8, Color.WHITE);
+
+            // 이름, 부위와 계열, 올려 주는 능력치 (두 개씩 한 줄)
+            Color dim = new Color(0x8A8078);
+            g.setFont(Fonts.ui(Font.BOLD, 14));
+            text(g, item.getName(), cx, cy + r + 22, sold ? dim : PARCH);
+            g.setFont(Fonts.ui(Font.PLAIN, 12));
+            text(g, item.getSlot().label() + (item.getFamily() != null ? " · " + item.getFamily().label() + " 계열" : " · 모든 직업"),
+                    cx, cy + r + 38, sold ? dim : new Color(0x9FB7D6));
+            String[] parts = item.describe().split(", ");
+            int line = cy + r + 55;
+            for (int i = 0; i < parts.length; i += 2)
+            {
+                text(g, i + 1 < parts.length ? parts[i] + "   " + parts[i + 1] : parts[i], cx, line, sold ? dim : new Color(0xCDBF9B));
+                line += 15;
+            }
 
             g.setFont(Fonts.ui(Font.BOLD, 14));
-            text(g, item.getName(), cx, h - 36, sold ? new Color(0x8A8078) : PARCH);
             if (sold)
             {
-                text(g, "판매 완료", cx, h - 14, new Color(0x8A8078));
+                text(g, "판매 완료", cx, h - 12, dim);
             }
             else
             {
                 String price = item.getPrice() + " 골드";
                 int left = cx - (g.getFontMetrics().stringWidth(price) + 18) / 2;
                 g.setColor(GOLD);
-                g.fillOval(left, h - 25, 12, 12);
+                g.fillOval(left, h - 23, 12, 12);
                 g.setColor(GOLD_DIM);
-                g.drawOval(left, h - 25, 12, 12);
+                g.drawOval(left, h - 23, 12, 12);
                 g.setColor(on ? GOLD : new Color(0xD9604F));     // 골드가 모자라면 붉은 글씨
-                g.drawString(price, left + 18, h - 14);
+                g.drawString(price, left + 18, h - 12);
             }
             if (!on)
             {

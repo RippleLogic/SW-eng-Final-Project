@@ -12,7 +12,7 @@ import java.util.Random;
 public class PotionMage extends PartyMember
 {
     static final int MAX_POTIONS = 5;
-    static final double ATTACK_RATE = 0.3;   // 공격력 강화와 감소 물약의 비율 (임시)
+    static final double ATTACK_RATE = 0.4;   // 공격력 강화와 감소 물약의 비율 (자동 플레이로 맞춘 임시 값)
 
     /* 물약 종류. 이로운 물약은 아군에게, 해로운 물약은 적에게 던진다. */
     public enum Potion
@@ -50,6 +50,7 @@ public class PotionMage extends PartyMember
     public PotionMage(String name)
     {
         super(name, 50, 40, 150, 0, 150, 30);
+        setFamily(Equipment.Family.INTELLIGENCE);
         setPassive("실험용 물약");
 
         addSkill(new Skill("맛있는 물", 50, 4, Skill.Target.SELF)

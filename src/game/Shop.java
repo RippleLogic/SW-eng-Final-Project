@@ -15,13 +15,15 @@ public final class Shop
     static final Equipment.Grade[] SOLD_GRADES = { Equipment.Grade.B, Equipment.Grade.C, Equipment.Grade.D };
 
     private final Run run;
+    private final Random random;
     private final List<Equipment> stock = new ArrayList<>();
     private final List<Boolean> sold = new ArrayList<>();
     private int rerollsLeft = REROLLS;
 
-    Shop(Run run)
+    Shop(Run run, Random random)
     {
         this.run = run;
+        this.random = random;
         restock();
     }
 
@@ -33,7 +35,7 @@ public final class Shop
         {
             for (int i = 0; i < PER_GRADE; i++)
             {
-                stock.add(new Equipment(g));
+                stock.add(Equipment.random(random, g, run.partyFamilies()));
                 sold.add(false);
             }
         }

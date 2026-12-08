@@ -6,11 +6,17 @@ import java.util.List;
 /* 파티원(직업)의 공통 부모. 체력·힘은 GameCharacter에서 물려받는다. */
 public abstract class PartyMember extends GameCharacter implements Combatant
 {
-    private final int maxHealth;
-    private final int maxArmor;
-    private final int maxMana;
+    private final int baseMaxHealth;
+    private final int baseMaxArmor;
+    private final int baseMaxMana;
     private final int baseIntelligence;
-    private final int agility;
+    private final int baseAgility;
+
+    // 장비
+    private final Equipment[] worn = new Equipment[Equipment.Slot.values().length];
+    private Equipment.Family family = null;        // 주 스탯 계열. 같은 계열의 무기와 방어구를 낀다
+    private int bonusHealth, bonusArmor, bonusMana, bonusStrength, bonusIntelligence, bonusAgility;
+    private boolean cooldownCut = false;
 
     private int armor;
     private int tempArmor = 0;       // 기간이 있는 임시 방어도. 방어도보다 먼저 피해를 흡수한다.
@@ -30,13 +36,13 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         super(name);
         setHealthPoint(health);
         setStrength(strength);
-        this.maxHealth = health;
+        this.baseMaxHealth = health;
         this.armor = armor;
-        this.maxArmor = armor;
+        this.baseMaxArmor = armor;
         this.mana = mana;
-        this.maxMana = mana;
+        this.baseMaxMana = mana;
         this.baseIntelligence = intelligence;
-        this.agility = agility;
+        this.baseAgility = agility;
     }
 
     /* 패시브 이름. 정해지지 않았으면 null (파티 선택 화면이 보여 준다) */
@@ -63,7 +69,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
     {
     }
 
-    static final int MANA_PER_TURN = 2;   // 행동을 마칠 때마다 회복하는 마나
+    static final int MANA_PER_TURN = 5;   // 행동을 마칠 때마다 회복하는 마나
 
     /* 이 파티원의 차례가 시작될 때(기절해서 건너뛰는 차례는 제외) 발동하는 패시브. 변화는 전투 기록에 남는다. */
     public void onTurnStart()
@@ -160,7 +166,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     public void heal(int amount)
     {
-        setHealthPoint(Math.min(maxHealth, getHealthPoint() + amount));
+        setHealthPoint(Math.min(getMaxHealth(), getHealthPoint() + amount));
     }
 
     /* 임시 방어도를 부여한다. 이미 있으면 더해지고, 남은 턴은 새로 정해진다.
@@ -255,8 +261,8 @@ public abstract class PartyMember extends GameCharacter implements Combatant
         tempArmor = 0;
         tempArmorTurns = 0;
         protector = null;
-        armor = maxArmor;
-        mana = maxMana;
+        armor = getMaxArmor();
+        mana = getMaxMana();
     }
 
     /* ---- 스킬 / 전투 ---- */
@@ -283,9 +289,10 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     /* ---- getters ---- */
 
+    /* 능력치는 직업의 기본값에 장비가 올려 준 값을 더한 것이다 */
     public int getMaxHealth()
     {
-        return maxHealth;
+        return baseMaxHealth + bonusHealth;
     }
 
     public int getArmor()
@@ -300,7 +307,7 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     public int getMaxArmor()
     {
-        return maxArmor;
+        return baseMaxArmor + bonusArmor;
     }
 
     public int getMana()
@@ -310,28 +317,128 @@ public abstract class PartyMember extends GameCharacter implements Combatant
 
     public void setMana(int mana)
     {
-        this.mana = Math.max(0, Math.min(maxMana, mana));
+        this.mana = Math.max(0, Math.min(getMaxMana(), mana));
     }
 
     public int getMaxMana()
     {
-        return maxMana;
+        return baseMaxMana + bonusMana;
+    }
+
+    @Override
+    public int getStrength()
+    {
+        return super.getStrength() + bonusStrength;
     }
 
     /* 지능 증가 효과를 반영하지 않은 원래 지능 */
     public int getBaseIntelligence()
     {
-        return baseIntelligence;
+        return baseIntelligence + bonusIntelligence;
     }
 
     /* 지능 증가 효과를 반영한 값 */
     public int getIntelligence()
     {
-        return (int) (baseIntelligence * (1 + effects.total(StatusEffect.Type.INTELLIGENCE_UP)));
+        return (int) (getBaseIntelligence() * (1 + effects.total(StatusEffect.Type.INTELLIGENCE_UP)));
     }
 
     public int getAgility()
     {
-        return agility;
+        return baseAgility + bonusAgility;
+    }
+
+    /* ---- 장비 ---- */
+
+    /* 주 스탯 계열. 직업 클래스가 생성자에서 정한다. */
+    protected void setFamily(Equipment.Family family)
+    {
+        this.family = family;
+    }
+
+    public Equipment.Family getFamily()
+    {
+        return family;
+    }
+
+    /* 그 부위에 끼고 있는 장비. 없으면 null */
+    public Equipment getEquipped(Equipment.Slot slot)
+    {
+        return worn[slot.ordinal()];
+    }
+
+    /* 낄 수 있는 장비인가: 장신구는 누구나, 무기와 방어구는 주 스탯 계열이 같아야 한다 */
+    public boolean canEquip(Equipment item)
+    {
+        return item.getSlot() == Equipment.Slot.ACCESSORY || item.getFamily() == family;
+    }
+
+    /* 장비를 낀다. 그 부위에 끼고 있던 장비가 있으면 벗겨서 돌려준다(없으면 null). 낄 수 없는 장비면 IllegalArgumentException.
+       최대 체력, 방어도, 마나가 늘면 현재 값도 같은 만큼 늘고, 줄면 새 최대치를 넘지 않게 줄어든다. */
+    public Equipment equip(Equipment item)
+    {
+        if (!canEquip(item))
+        {
+            throw new IllegalArgumentException("낄 수 없는 장비다: " + item.getName());
+        }
+        Equipment[] old = new Equipment[1];
+        changeEquipment(() ->
+        {
+            old[0] = worn[item.getSlot().ordinal()];
+            worn[item.getSlot().ordinal()] = item;
+        });
+        return old[0];
+    }
+
+    /* 그 부위의 장비를 벗겨서 돌려준다. 없으면 null */
+    public Equipment unequip(Equipment.Slot slot)
+    {
+        Equipment[] old = new Equipment[1];
+        changeEquipment(() ->
+        {
+            old[0] = worn[slot.ordinal()];
+            worn[slot.ordinal()] = null;
+        });
+        return old[0];
+    }
+
+    private void changeEquipment(Runnable change)
+    {
+        int health = getMaxHealth();
+        int armorMax = getMaxArmor();
+        int manaMax = getMaxMana();
+        change.run();
+        bonusHealth = 0;
+        bonusArmor = 0;
+        bonusMana = 0;
+        bonusStrength = 0;
+        bonusIntelligence = 0;
+        bonusAgility = 0;
+        cooldownCut = false;
+        for (Equipment e : worn)
+        {
+            if (e != null)
+            {
+                bonusHealth += e.getHealth();
+                bonusArmor += e.getArmor();
+                bonusMana += e.getMana();
+                bonusStrength += e.getStrength();
+                bonusIntelligence += e.getIntelligence();
+                bonusAgility += e.getAgility();
+                cooldownCut |= e.cutsCooldown();
+            }
+        }
+        if (!isDead())
+        {
+            setHealthPoint(Math.min(getMaxHealth(), getHealthPoint() + Math.max(0, getMaxHealth() - health)));
+        }
+        armor = Math.min(getMaxArmor(), armor + Math.max(0, getMaxArmor() - armorMax));
+        setMana(mana + Math.max(0, getMaxMana() - manaMax));
+    }
+
+    /* 장비 덕분에 스킬 쿨타임이 줄어드는 턴 수 (A등급 장신구를 끼면 1) */
+    public int getCooldownCut()
+    {
+        return cooldownCut ? 1 : 0;
     }
 }

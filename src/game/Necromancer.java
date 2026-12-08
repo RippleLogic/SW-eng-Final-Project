@@ -15,6 +15,7 @@ public class Necromancer extends PartyMember
     public Necromancer(String name)
     {
         super(name, 70, 0, 300, 10, 70, 10);
+        setFamily(Equipment.Family.INTELLIGENCE);
         setPassive("수확");
 
         // 아군이든 적이든 한 명에게 지능의 50% 마법 피해를 주고, 피해량의 40%만큼 마나를 회복한다

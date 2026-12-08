@@ -1,5 +1,6 @@
 package game;
 
+import java.util.List;
 import java.util.Random;
 
 /* 전투에서 이긴 뒤 얻는 보상: 골드와 장비. 모든 수치(골드 범위, 확률)는 임시 값이다.
@@ -44,6 +45,12 @@ public final class Loot
 
     public static Loot roll(StageMap.Kind kind, Random random)
     {
+        return roll(kind, random, List.of());
+    }
+
+    /* families: 지금 파티의 주 스탯들. 무기와 방어구는 이 계열 중에서 나온다. */
+    public static Loot roll(StageMap.Kind kind, Random random, List<Equipment.Family> families)
+    {
         int[] range = goldRange(kind);
         int gold = range[0] + random.nextInt(range[1] - range[0] + 1);
         boolean guaranteed = kind == StageMap.Kind.ELITE || kind == StageMap.Kind.BOSS;
@@ -51,7 +58,7 @@ public final class Loot
         {
             return new Loot(gold, null);
         }
-        return new Loot(gold, new Equipment(rollGrade(bestGrade(kind), random)));
+        return new Loot(gold, Equipment.random(random, rollGrade(bestGrade(kind), random), families));
     }
 
     /* best보다 나쁜 등급 중에서 가중치대로 고른다 */

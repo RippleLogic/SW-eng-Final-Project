@@ -121,6 +121,12 @@ public class GameWindow extends JFrame
                 MapDialog.show(this, run, false);
             }
         });
+        JButton equipButton = new JButton("장비");
+        equipButton.setFocusable(false);
+        equipButton.setForeground(GOLD);
+        equipButton.setBackground(new Color(0x2A211B));
+        equipButton.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
+        equipButton.addActionListener(e -> openEquipment());
         JPanel buttonsTop = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         buttonsTop.setOpaque(false);
         JButton sound = new JButton("소리 켬");
@@ -134,6 +140,7 @@ public class GameWindow extends JFrame
             sound.setText(Sound.isMuted() ? "소리 끔" : "소리 켬");
         });
         buttonsTop.add(sound);
+        buttonsTop.add(equipButton);
         buttonsTop.add(mapButton);
         buttonsTop.add(restart);
         JPanel top = new JPanel(new BorderLayout());
@@ -243,7 +250,7 @@ public class GameWindow extends JFrame
             + "<b><font color='#E3B74D'>전투</font></b><br>"
             + "· 하단 버튼 또는 숫자 키 1~6으로 행동을 고르고 대상을 클릭 (Esc / 우클릭: 취소)<br>"
             + "· 합동 공격: 아군이 공격하면 민첩 직업이 민첩 수치(%)의 확률로 함께 공격 (한 라운드에 한 번)<br>"
-            + "· 마나는 행동을 마칠 때마다 2씩 차오릅니다<br>"
+            + "· 마나는 행동을 마칠 때마다 5씩 차오릅니다<br>"
             + "· 피로도: 스테이지를 지날 때마다 1스택, 스택당 아군 피해 -2%<br><br>"
             + "<b><font color='#E3B74D'>화면 읽기</font></b><br>"
             + "· 적 머리 위는 다음 행동: 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복<br>"
@@ -331,6 +338,27 @@ public class GameWindow extends JFrame
             GameDialog.inform(this, "여관", "<center>모든 팀원이 최대 체력의 25%를 회복했습니다.<br>"
                     + (cleared > 0 ? "피로도 " + cleared + "스택이 모두 사라졌습니다." : "사라질 피로도가 없었습니다.") + "</center>");
         }
+    }
+
+    /* 장비 창. 전투 중에는 열지 않는다. 장비를 바꾸면 화면의 능력치도 다시 그린다. */
+    private void openEquipment()
+    {
+        if (run == null)
+        {
+            return;
+        }
+        if (run.getState() == Run.State.BATTLE)
+        {
+            GameDialog.inform(this, "장비", "<center>전투 중에는 장비를 바꿀 수 없습니다.<br>전투가 끝난 뒤에 열어 주세요.</center>");
+            return;
+        }
+        cancelTargeting();
+        EquipmentDialog.show(this, run);
+        if (session != null)
+        {
+            refreshHud();
+        }
+        updateGold();
     }
 
     private void updateGold()

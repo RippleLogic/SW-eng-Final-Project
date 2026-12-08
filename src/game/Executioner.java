@@ -18,6 +18,7 @@ public class Executioner extends PartyMember
     public Executioner(String name)
     {
         super(name, 50, 30, 70, 30, 60, 60);
+        setFamily(Equipment.Family.AGILITY);
         setPassive("공포 감지");
 
         // 본인을 뺀 아군에게 미끼를 던져 둔다. 다음에 행동하는 적의 공격이 그 아군에게 몰리고 피해는 40%만 받는다. 그 적은 2턴 공포.

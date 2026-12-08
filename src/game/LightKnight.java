@@ -6,6 +6,7 @@ public class LightKnight extends PartyMember
     public LightKnight(String name)
     {
         super(name, 50, 20, 150, 40, 70, 50);
+        setFamily(Equipment.Family.AGILITY);
         setPassive("사기 충전");
 
         addSkill(new Skill("실명 일격", 30, 3, Skill.Target.ENEMY)

@@ -174,9 +174,11 @@ public class JobTest
         check("마나의 기도: 수호자 본인도 포함 (100 - 60 + 90 + 20 = 150)", priest.getMana() == 150);
 
         priest.getSkills().get(2).use(priest, battle, null);
-        check("축복의 기도: 아군 피해량 +30%", knight.damageOf(100) == 130);
+        check("축복의 기도: 아군 피해량 +40%", knight.damageOf(100) == 140);
         knight.endTurn();
-        check("축복의 기도: 다음 행동 뒤 해제", knight.damageOf(100) == 100);
+        check("축복의 기도: 행동 한 번 뒤에도 유지 (2턴)", knight.damageOf(100) == 140);
+        knight.endTurn();
+        check("축복의 기도: 두 번째 행동 뒤 해제", knight.damageOf(100) == 100);
 
         reset();
         battle.start();
@@ -348,23 +350,23 @@ public class JobTest
         nb.start();
         check("광전사 패시브: 체력이 가득이면 힘 10", bz.getStrength() == 10);
         bz.setHealthPoint(100);
-        check("광전사 패시브: 잃은 체력 100만큼 힘 증가", bz.getStrength() == 110);
+        check("광전사 패시브: 잃은 체력 100의 80%(80)만큼 힘 증가", bz.getStrength() == 90);
         bz.setHealthPoint(200);
         Skill fury = bz.getSkills().get(0);
         check("광폭 일격: 사용", fury.use(bz, nb, a));
-        check("광폭 일격: 체력 10%(20) 소모", bz.getHealthPoint() == 180);
-        check("광폭 일격: 소모 뒤의 힘 30의 2배(60) 피해", a.hp == 940);
+        check("광폭 일격: 체력 15%(30) 소모", bz.getHealthPoint() == 170);
+        check("광폭 일격: 소모 뒤의 힘 10+24=34의 1.5배(51) 피해", a.hp == 949);
         bz.endBattle();
-        bz.setHealthPoint(20);
-        check("광폭 일격: 체력 20(소모량과 같음)이면 사용 불가", !fury.canUse(bz));
-        bz.setHealthPoint(21);
-        check("광폭 일격: 체력 21이면 사용 가능", fury.canUse(bz));
+        bz.setHealthPoint(30);
+        check("광폭 일격: 체력 30(소모량과 같음)이면 사용 불가", !fury.canUse(bz));
+        bz.setHealthPoint(31);
+        check("광폭 일격: 체력 31이면 사용 가능", fury.canUse(bz));
         bz.setHealthPoint(200);
         Skill wall = bz.getSkills().get(1);
         wall.use(bz, nb, null);
-        check("피의 방벽: 체력 20%(40) 소모, 소모량의 2배(80) 임시 방어도", bz.getHealthPoint() == 160 && bz.getTempArmor() == 80);
+        check("피의 방벽: 체력 30%(60) 소모, 소모량의 2배(120) 임시 방어도", bz.getHealthPoint() == 140 && bz.getTempArmor() == 120);
         bz.endTurn();
-        check("피의 방벽: 내 행동이 한 번 끝나도 유지", bz.getTempArmor() == 80);
+        check("피의 방벽: 내 행동이 한 번 끝나도 유지", bz.getTempArmor() == 120);
         bz.endTurn();
         check("피의 방벽: 두 번째 행동이 끝나면 사라진다", bz.getTempArmor() == 0);
         bz.endBattle();
@@ -372,40 +374,40 @@ public class JobTest
         Skill feast = bz.getSkills().get(2);
         a.hp = 1000;
         feast.use(bz, nb, a);
-        // 체력 100 -> 70(15% 소모), 힘 10+130=140, 피해 280, 전부 체력에 들어가 회복은 최대 체력(200)에서 멈춘다
-        check("포식의 일격: 피해 280, 적 기절", a.hp == 720 && a.getEffects().has(StatusEffect.Type.STUN));
-        check("포식의 일격: 준 피해 280의 40%(112) 회복 (70 -> 182)", bz.getHealthPoint() == 182);
+        // 체력 100 -> 56(22% 소모), 힘 10+115(잃은 144의 80%)=125, 피해 125의 1.5배인 187, 전부 체력에 들어가 그 40%(74)를 회복한다
+        check("포식의 일격: 피해 187, 적 기절", a.hp == 813 && a.getEffects().has(StatusEffect.Type.STUN));
+        check("포식의 일격: 준 피해 187의 40%(74) 회복 (56 -> 130)", bz.getHealthPoint() == 130);
         bz.endBattle();
         bz.setHealthPoint(200);
         a.armor = 100000;
         bz.getSkills().get(2).use(bz, nb, a);
-        check("포식의 일격: 방어도가 다 막으면 회복 없음", bz.getHealthPoint() == 170);
+        check("포식의 일격: 방어도가 다 막으면 회복 없음 (200 - 44 = 156)", bz.getHealthPoint() == 156);
         a.armor = 0;
         a.hp = 1000;
 
         // --- 압력솥 탱커 ---
         tk.setHealthPoint(50);
         tk.onTurnEnd();
-        check("압력솥 패시브: 앞의 적 1명에게 지능의 절반(15) 피해", a.hp == 985 && b.hp == 1000);
-        check("압력솥 패시브: 준 피해의 20%(3) 회복하고 정신력에 쌓인다", tk.getHealthPoint() == 53 && tk.getSpirit() == 3);
+        check("압력솥 패시브: 앞의 적 1명에게 지능만큼(30) 마법 피해", a.hp == 970 && b.hp == 1000);
+        check("압력솥 패시브: 준 피해의 20%(6) 회복하고 정신력에 쌓인다", tk.getHealthPoint() == 56 && tk.getSpirit() == 6);
         Skill expand = tk.getSkills().get(2);
         check("공허 물결: 마나 100 소모, 범위 2", expand.use(tk, nb, null) && tk.getFieldRange() == 2 && tk.getMana() == 50);
         tk.onTurnEnd();
-        check("압력솥 패시브: 범위 2면 적 2명에게 피해", a.hp == 970 && b.hp == 985);
-        check("압력솥 패시브: 두 명 합계 30의 20%(6) 회복", tk.getHealthPoint() == 59 && tk.getSpirit() == 9);
+        check("압력솥 패시브: 범위 2면 적 2명에게 피해", a.hp == 940 && b.hp == 970);
+        check("압력솥 패시브: 두 명 합계 60의 20%(12) 회복", tk.getHealthPoint() == 68 && tk.getSpirit() == 18);
         a.hp = 0;
         tk.onTurnEnd();
-        check("압력솥 패시브: 쓰러진 적은 세지 않는다", b.hp == 970);
+        check("압력솥 패시브: 쓰러진 적은 세지 않는다", b.hp == 940);
         a.hp = 1000;
         Skill refund = tk.getSkills().get(0);
         tk.setMana(100);
-        check("심연체: 정신력이 능력치 밑에 숫자로 보인다", "정신력 12".equals(tk.getExtraStat()));
+        check("심연체: 정신력이 능력치 밑에 숫자로 보인다", "정신력 24".equals(tk.getExtraStat()));
         refund.use(tk, nb, null);
-        check("정신력 흡수: 정신력 12의 30%(3)를 소모해 마나 3 회복", tk.getMana() == 103 && tk.getSpirit() == 9);
+        check("정신력 흡수: 정신력 24의 30%(7)를 소모해 마나 7 회복", tk.getMana() == 107 && tk.getSpirit() == 17);
         check("정신력 흡수: 쿨타임 중에는 사용 불가", !tk.getSkills().get(0).canUse(tk));
         tk.onTurnEnd();
         Skill boost = tk.getSkills().get(1);
-        check("정신력 압축: 정신력 15의 40%(6)를 소모해 지능 +6", boost.use(tk, nb, null) && tk.getIntelligence() == 36 && tk.getSpirit() == 9);
+        check("정신력 압축: 정신력 29의 40%(11)를 소모해 지능 +11", boost.use(tk, nb, null) && tk.getIntelligence() == 41 && tk.getSpirit() == 18);
         tk.endBattle();
         check("심연체: 전투가 끝나면 범위와 정신력 초기화", tk.getFieldRange() == 1 && tk.getSpirit() == 0);
         check("정신력이 없으면 정신력 스킬 사용 불가", !tk.getSkills().get(0).canUse(tk) && !tk.getSkills().get(1).canUse(tk));
@@ -543,11 +545,11 @@ public class JobTest
         }
         friend3.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
         dr3.throwNext(friend3);
-        check("공격력 강화 물약: 대상의 피해 +30%, 1턴", friend3.damageOf(100) == 130 && friend3.getEffects().getAll().size() == 2);
+        check("공격력 강화 물약: 대상의 피해 +40%, 1턴", friend3.damageOf(100) == 140 && friend3.getEffects().getAll().size() == 2);
         dr3.throwNext(friend3);
-        check("디버프 제거 물약: 기절은 없애고 이로운 효과는 남긴다", !friend3.isStunned() && friend3.damageOf(100) == 130);
+        check("디버프 제거 물약: 기절은 없애고 이로운 효과는 남긴다", !friend3.isStunned() && friend3.damageOf(100) == 140);
         dr3.throwNext(e1c);
-        check("공격력 감소 물약: 적의 공격력 -30%, 1턴", near(e1c.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.3));
+        check("공격력 감소 물약: 적의 공격력 -40%, 1턴", near(e1c.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.4));
         dr3.endBattle();
         for (int i = 0; i < 6; i++)
         {
