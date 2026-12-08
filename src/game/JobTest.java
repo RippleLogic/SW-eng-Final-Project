@@ -204,14 +204,14 @@ public class JobTest
 
         reset();
         battle.start();
-        knight.getSkills().get(1).use(knight, battle, e1); // 피해 90(힘 40 + 민첩 50): 적1 방어도 10 -> 체력 80 감소, 방어도를 넘었으므로 적2도 90
-        check("성스러운 창: 방어도를 넘으면 다음 적도 똑같은 피해(90)", e1.hp == 20 && e2.hp == 10);
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 72(힘 40 + 민첩 50의 80%): 적1 방어도 10 -> 체력 62 감소, 방어도를 넘었으므로 적2는 72의 60%(43)
+        check("성스러운 창: 피해는 (힘+민첩)의 80%(72), 방어도를 넘으면 다음 적은 원래 피해의 60%(43)", e1.hp == 38 && e2.hp == 57);
 
         reset();
         battle.start();
         e1.armor = 100;
-        knight.getSkills().get(1).use(knight, battle, e1); // 피해 90이 방어도 100에 모두 흡수됨
-        check("성스러운 창: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 10 && e2.hp == 100);
+        knight.getSkills().get(1).use(knight, battle, e1); // 피해 72가 방어도 100에 모두 흡수됨
+        check("성스러운 창: 방어도를 못 넘으면 다음 적은 피해 없음", e1.hp == 100 && e1.armor == 28 && e2.hp == 100);
 
         reset();
         battle.start();

@@ -32,6 +32,7 @@ public class Run
     private BattleSession session = null;
     private int gold = 0;
     private final List<Equipment> inventory = new ArrayList<>();
+    private List<Equipment> pendingLoot = List.of();   // 정예 보상 후보: 아직 하나를 고르지 않았다
     private Loot lastLoot = null;           // 가장 최근에 이긴 전투의 보상
     private boolean eventUsed = false;      // 지금 이벤트 칸에서 상점이나 여관을 이미 골랐는가
     private int fatigue = 0;                // 피로도 스택. 스테이지(전투와 이벤트 칸 모두 한 층)를 지날 때마다 1 늘고, 여관에서 쉬면 0이 된다
@@ -65,6 +66,7 @@ public class Run
         {
             throw new IllegalStateException("전투를 시작할 수 없는 스테이지다: " + state);
         }
+        settleLoot();
         current = node;
         path.add(node);
         state = State.BATTLE;
@@ -79,6 +81,7 @@ public class Run
         {
             throw new IllegalStateException("이벤트 스테이지를 시작할 수 없다: " + state);
         }
+        settleLoot();
         current = node;
         path.add(node);
         state = State.EVENT;
@@ -215,6 +218,32 @@ public class Run
         return Collections.unmodifiableList(inventory);
     }
 
+    /* 정예 전투를 이긴 뒤 고를 수 있는 장비 후보 (고르기 전까지만 있고, 없으면 빈 목록) */
+    public List<Equipment> getPendingLoot()
+    {
+        return pendingLoot;
+    }
+
+    /* 정예 보상 후보 중 하나를 가방에 넣는다. 나머지는 사라진다. */
+    public void pickLoot(Equipment item)
+    {
+        if (!pendingLoot.contains(item))
+        {
+            throw new IllegalArgumentException("고를 수 있는 보상이 아니다: " + item.getName());
+        }
+        inventory.add(item);
+        pendingLoot = List.of();
+    }
+
+    /* 고르지 않고 다음 스테이지로 가면 첫 번째 후보를 받는다 (장비를 잃지 않게) */
+    private void settleLoot()
+    {
+        if (!pendingLoot.isEmpty())
+        {
+            pickLoot(pendingLoot.get(0));
+        }
+    }
+
     /* 가장 최근에 이긴 전투의 보상. 아직 이긴 전투가 없거나 마지막 전투를 졌으면 null */
     public Loot getLastLoot()
     {
@@ -235,18 +264,19 @@ public class Run
             return state;
         }
         fatigue++;                                            // 전투를 하나 깼으니 다음 스테이지부터 피로도 +1
-        lastLoot = Loot.roll(current.getKind(), random, partyFamilies());      // 이긴 전투마다 골드와 장비
-        gold += lastLoot.gold;
-        if (lastLoot.equipment != null)
-        {
-            inventory.add(lastLoot.equipment);
-        }
         if (current.getLevel() == StageMap.LAST_LEVEL)
         {
-            state = State.CLEARED;
+            state = State.CLEARED;                            // 마지막 보스를 이기면 게임이 끝나므로 보상은 없다
         }
         else
         {
+            lastLoot = Loot.roll(current.getKind(), random, partyFamilies());      // 이긴 전투마다 골드와 장비
+            gold += lastLoot.gold;
+            if (lastLoot.equipment != null)
+            {
+                inventory.add(lastLoot.equipment);
+            }
+            pendingLoot = lastLoot.choices;
             reviveFallen();
             state = State.MAP;
         }
