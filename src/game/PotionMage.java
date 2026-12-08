@@ -12,6 +12,7 @@ import java.util.Random;
 public class PotionMage extends PartyMember
 {
     static final int MAX_POTIONS = 5;
+    static final int POISON_PERCENT = 15;     // 중독 물약 한 스택의 피해 = 지능의 이 비율(%) (폭포수는 1.5배)
     static final double ATTACK_RATE = 0.4;   // 공격력 강화와 감소 물약의 비율 (자동 플레이로 맞춘 임시 값)
 
     /* 물약 종류. 이로운 물약은 아군에게, 해로운 물약은 적에게 던진다. */
@@ -113,6 +114,12 @@ public class PotionMage extends PartyMember
             }
 
             @Override
+            public String planDetail(PartyMember user, int index)
+            {
+                return describe(potions.get(index), true);
+            }
+
+            @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
             {
             }
@@ -207,8 +214,33 @@ public class PotionMage extends PartyMember
                 target.getEffects().add(new StatusEffect(StatusEffect.Type.ATTACK_DOWN, ATTACK_RATE, turns));
                 break;
             default:
-                target.getEffects().add(new StatusEffect(StatusEffect.Type.POISON, damageOf(amount), turns));
+                // 중독 스택 하나는 지능의 15% (폭포수는 1.5배), 폭포수면 스택 2개
+                target.getEffects().addPoison(damageOf(poisonPerStack(boosted)), turns);
                 break;
+        }
+    }
+
+    private int poisonPerStack(boolean boosted)
+    {
+        return getIntelligence() * POISON_PERCENT * (boosted ? 3 : 2) / 200;
+    }
+
+    /* 물약 한 개가 지금 능력치로 내는 정확한 효과. 던질 대상을 조준할 때 보여 준다. boosted면 폭포수 기준 */
+    public String describe(Potion potion, boolean boosted)
+    {
+        int amount = (int) (getIntelligence() * 0.5 * (boosted ? 1.5 : 1.0));
+        int turns = boosted ? 2 : 1;
+        long pct = Math.round(ATTACK_RATE * 100);
+        switch (potion)
+        {
+            case HEAL:      return "체력 " + healOf(amount) + " 회복";
+            case CLEANSE:   return "걸려 있는 해로운 효과(디버프)를 모두 없앤다";
+            case ATTACK_UP: return "주는 피해 +" + pct + "% (" + turns + "턴)";
+            case DAMAGE:    return "마법 피해 " + damageOf(amount) + " (방어도 경감 무시)";
+            case STUN:      return "기절 " + turns + "턴";
+            case ATTACK_DOWN: return "주는 피해 -" + pct + "% (" + turns + "턴)";
+            default:        return "중독 " + turns + "스택 쌓기 (스택당 " + damageOf(poisonPerStack(boosted))
+                                + " 마법 피해, 행동을 마칠 때마다 스택 수만큼 받고 스택 1 감소)";
         }
     }
 

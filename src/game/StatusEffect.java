@@ -11,7 +11,7 @@ public class StatusEffect
         INTELLIGENCE_UP,  // 지능 증가
         DAMAGE_UP,        // 주는 피해 증가
         SKILL_BOOST,      // 스킬 피해량·회복량 증가
-        POISON,           // 중독: value = 대상이 행동을 마칠 때마다 받는 마법 피해량 (비율이 아니다)
+        POISON,           // 중독: 한 대상에게 하나로 합쳐 쌓인다. value = 행동을 마칠 때마다 받는 마법 피해 합계, turnsLeft = 스택 수. 한 번 피해를 줄 때마다 스택 1과 그 몫의 피해가 줄어든다
         TRAP,             // 덫 표식: 이 적이 공격하려 하면 행동이 취소되고 value만큼 물리 피해를 받고 기절한다
         BAIT,             // 미끼: 다음에 행동하는 적의 공격이 이 아군에게 몰리고, 맞으면 피해가 40%로 줄고 그 적은 공포에 빠진다
         FEAR,             // 공포: 해로운 효과(디버프). 기절과 같은 효과(다음 행동을 못 한다)이고 이름만 다르다
@@ -22,7 +22,7 @@ public class StatusEffect
     }
 
     private final Type type;
-    private final double value;
+    private double value;
     private int turnsLeft;
 
     public StatusEffect(Type type, double value, int turns)
@@ -57,7 +57,7 @@ public class StatusEffect
             case STUN:            text = "기절"; break;
             case ATTACK_DOWN:     text = "공격 -" + pct + "%"; break;
             case ATTACK_NULLIFY:  text = "공격 무효"; break;
-            case POISON:          text = "중독 " + (int) value; break;
+            case POISON:          return "중독 " + turnsLeft + "스택";
             case TRAP:            text = "덫 표식"; break;
             case BAIT:            text = "미끼"; break;
             case FEAR:            text = "공포"; break;
@@ -85,7 +85,7 @@ public class StatusEffect
             case INTELLIGENCE_UP: return "지능이 " + pct + "% 늘어난다";
             case DAMAGE_UP:       return "주는 피해가 " + pct + "% 늘어난다";
             case SKILL_BOOST:     return "스킬 피해와 회복량이 " + pct + "% 늘어난다";
-            case POISON:          return "행동을 마칠 때마다 " + (int) value + " 피해";
+            case POISON:          return "행동을 마칠 때마다 " + (int) (value + 1e-9) + " 피해(마법)를 받고 스택이 1 줄어든다";
             case TRAP:            return "공격하려 하면 취소되고 " + (int) value + " 피해를 받고 기절한다";
             case BAIT:            return "다음 적의 공격이 몰리고, 피해는 40%만 받는다";
             case UNTARGETABLE:    return "적이 공격 대상으로 고르지 않는다";
@@ -104,7 +104,18 @@ public class StatusEffect
 
     void tick()
     {
+        if (type == Type.POISON && turnsLeft > 0)
+        {
+            value = value * (turnsLeft - 1) / turnsLeft;      // 스택이 하나 줄면 피해도 그 몫만큼 준다
+        }
         turnsLeft--;
+    }
+
+    /* 중독에 스택을 더한다 (피해는 합 연산) */
+    void addStacks(double damage, int stacks)
+    {
+        value += damage;
+        turnsLeft += stacks;
     }
 
     boolean isExpired()

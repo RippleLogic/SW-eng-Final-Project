@@ -8,13 +8,15 @@ import java.util.List;
    스킬의 수치는 워드 정보를 따랐다. 민첩 수치가 그대로 합동공격 확률이다. */
 public class TrapHunter extends PartyMember
 {
+    static final int POISON_PERCENT = 50;     // 독화살 한 발(중독 1스택)의 피해 = 지능의 이 비율(%)
+
     public TrapHunter(String name)
     {
         super(name, 70, 30, 100, 40, 20, 50);
         setFamily(Equipment.Family.AGILITY);
         setPassive("약점 포착");
 
-        // 화살 3발을 무작위 적에게 쏜다. 맞은 적은 2턴 동안 중독된다 (턴마다 지능의 50% 마법 피해)
+        // 화살 3발을 무작위 적에게 쏜다. 한 발마다 중독 1스택 (스택 하나는 행동을 마칠 때마다 지능의 50% 마법 피해)
         addSkill(new Skill("독화살 연사", 30, 2, Skill.Target.ALL_ENEMIES)
         {
             @Override
@@ -35,7 +37,7 @@ public class TrapHunter extends PartyMember
                         return;
                     }
                     Combatant hit = living.get(battle.getRandom().nextInt(living.size()));
-                    hit.getEffects().add(new StatusEffect(StatusEffect.Type.POISON, user.damageOf(user.getIntelligence() / 2), 2));
+                    hit.getEffects().addPoison(user.damageOf(user.getIntelligence() * POISON_PERCENT / 100), 1);
                 }
             }
         });

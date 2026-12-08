@@ -13,6 +13,20 @@ public class Effects
         list.add(effect);
     }
 
+    /* 중독을 stacks개 쌓는다. 한 대상의 중독은 하나로 합쳐지고, 스택 하나당 피해는 perStack이다. */
+    public void addPoison(double perStack, int stacks)
+    {
+        for (StatusEffect e : list)
+        {
+            if (e.getType() == StatusEffect.Type.POISON)
+            {
+                e.addStacks(perStack * stacks, stacks);
+                return;
+            }
+        }
+        list.add(new StatusEffect(StatusEffect.Type.POISON, perStack * stacks, stacks));
+    }
+
     /* 현재 걸려 있는 효과 목록 (UI 표시용, 읽기 전용) */
     public List<StatusEffect> getAll()
     {
