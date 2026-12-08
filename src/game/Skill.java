@@ -74,6 +74,12 @@ public abstract class Skill
         return null;
     }
 
+    /* i번째 대상에게 일어날 정확한 효과 (예: "중독 2스택 쌓기 ..."). 조준하는 동안 보여 준다. 없으면 null */
+    public String planDetail(PartyMember user, int index)
+    {
+        return null;
+    }
+
     public final boolean canUse(PartyMember user)
     {
         return unusableReason(user) == null;

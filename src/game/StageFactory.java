@@ -27,7 +27,7 @@ public final class StageFactory
     static final double ELITE_HP = 1.0;
     static final double ELITE_DAMAGE = 1.0;
     // 보스별 {체력 배율, 피해 배율}: 5층, 10층(둘이 함께 나온다), 15층
-    static final double[] BOSS_5 = { 1.55, 1.3 };
+    static final double[] BOSS_5 = { 2.0, 1.5 };
     static final double[] BOSS_10 = { 1.0, 1.0 };
     static final double[] BOSS_15 = { 1.6, 1.35 };
 

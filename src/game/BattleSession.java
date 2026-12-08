@@ -455,10 +455,10 @@ public class BattleSession
         m.endTurn();
     }
 
-    /* 중독: 행동을 마칠 때마다 중독 피해(마법 피해)를 받는다. 지속 턴은 endTurn이 줄인다. */
+    /* 중독: 행동을 마칠 때마다 쌓인 스택만큼의 마법 피해를 받는다. 스택과 피해는 endTurn에서 하나씩 줄어든다. */
     private void poison(Combatant c)
     {
-        int damage = (int) (c.getEffects().total(StatusEffect.Type.POISON) + c.getEffects().total(StatusEffect.Type.IMPRISON));
+        int damage = (int) (c.getEffects().total(StatusEffect.Type.POISON) + c.getEffects().total(StatusEffect.Type.IMPRISON) + 1e-9);
         if (damage > 0 && !c.isDead())
         {
             c.takeMagicDamage(damage);

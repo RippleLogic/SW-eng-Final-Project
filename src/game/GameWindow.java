@@ -614,6 +614,12 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
     /* 행동을 고르면 화살표가 포인터를 따라다니고, 대상을 클릭하면 action이 실행된다 */
     private void aim(Skill.Target kind, String actionName, Consumer<Combatant> action)
     {
+        aim(kind, actionName, null, action);
+    }
+
+    /* detail이 있으면 안내 아래 줄에 그 행동의 정확한 효과를 보여 준다 */
+    private void aim(Skill.Target kind, String actionName, String detail, Consumer<Combatant> action)
+    {
         String who = kind == Skill.Target.ENEMY ? "공격할 적을 클릭하세요"
                 : kind == Skill.Target.ALL_ENEMIES ? "아무 적이나 클릭 (적 전체에 적용)"
                 : kind == Skill.Target.ALLY ? "아군을 클릭하세요"
@@ -621,7 +627,7 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
                 : kind == Skill.Target.OTHER_ALLY ? "다른 아군을 클릭하세요"
                 : kind == Skill.Target.ANY ? "아군이나 적을 클릭하세요" : "아무 아군이나 클릭 (아군 전체에 적용)";
         pendingAction = action;
-        scene.setTargeting(kind, actionName + " — " + who + "  (우클릭: 취소)");
+        scene.setTargeting(kind, actionName + " — " + who + "  (우클릭: 취소)" + (detail != null ? "\n" + detail : ""));
     }
 
     private void onSkill(Skill skill)
@@ -641,7 +647,8 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
     {
         int i = picked.size();
         String note = skill.planLabel(session.current(), i);
-        aim(plan.get(i), skill.getName() + " " + (i + 1) + "/" + plan.size() + (note != null ? " · " + note : ""), target ->
+        aim(plan.get(i), skill.getName() + " " + (i + 1) + "/" + plan.size() + (note != null ? " · " + note : ""),
+                skill.planDetail(session.current(), i), target ->
         {
             picked.add(target);
             if (picked.size() < plan.size())
@@ -835,9 +842,11 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
             if (potion != null)
             {
                 // 다락방 의사의 기본 공격은 먼저 만든 물약을 던지는 것이다
+                String effect = ((PotionMage) m).describe(potion, false);
                 addButton(new SkillButton("물약", "", new Color(0x4FA66B), true,
-                        "먼저 만든 물약(" + potion.label() + ")을 " + (potion.isHarmful() ? "적" : "아군") + "에게 던진다",
-                        () -> aim(potion.isHarmful() ? Skill.Target.ENEMY : Skill.Target.ALLY, "물약 던지기",
+                        "<html><div style='width:240px'>먼저 만든 물약(" + potion.label() + ")을 " + (potion.isHarmful() ? "적" : "아군")
+                        + "에게 던진다<br>" + effect + "</div></html>",
+                        () -> aim(potion.isHarmful() ? Skill.Target.ENEMY : Skill.Target.ALLY, "물약 던지기 · " + potion.label() + " 물약", effect,
                                 target -> perform(() -> session.throwPotion(target))))
                         .summary(potion.label(), potion.isHarmful() ? "적에게" : "아군에게"));
             }

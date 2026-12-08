@@ -722,14 +722,17 @@ public class BattleSessionTest
         // --- 중독: 중독된 쪽이 행동을 마칠 때마다 피해 ---
         List<PartyMember> poisonParty = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));
         BattleSession s24 = new BattleSession(poisonParty, mobs(new Elite1()), msg -> { }, fixed(true));
-        s24.useSkill(s24.current().getSkills().get(0), null);    // 독화살 연사: 적이 하나라 3발 모두 같은 적, 중독 10 x 3
+        s24.useSkill(s24.current().getSkills().get(0), null);    // 독화살 연사: 적이 하나라 3발 모두 같은 적, 중독 3스택 (스택당 10)
         Monster poisoned = s24.getMonsters().get(0);
-        check("중독: 독화살 3발이 한 적에게 쌓인다 (효과 3개, 합계 30)", near2(poisoned.getEffects().total(StatusEffect.Type.POISON), 30));
+        check("중독: 독화살 3발이 한 적에게 하나로 합쳐져 쌓인다 (3스택, 합계 30)", near2(poisoned.getEffects().total(StatusEffect.Type.POISON), 30)
+                && poisoned.getEffects().getAll().size() == 1 && poisoned.getEffects().getAll().get(0).getTurnsLeft() == 3);
+        poisoned.takeMagicDamage(10);     // 방어도를 먼저 없애 둔다
         s24.enemyStep();
-        check("중독: 적이 행동을 마치면 합계 30의 마법 피해 (방어도 10이 먼저 흡수, 체력 80 -> 60)",
-                poisoned.getHealth() == 60 && poisoned.getArmor() == 0);
+        check("중독: 적이 행동을 마치면 합계 30의 마법 피해 (체력 80 -> 50)", poisoned.getHealth() == 50);
+        check("중독: 피해를 준 뒤 스택이 1 줄고 피해도 비례해서 준다 (2스택, 합계 20)",
+                poisoned.getEffects().getAll().get(0).getTurnsLeft() == 2 && near2(poisoned.getEffects().total(StatusEffect.Type.POISON), 20));
         check("중독: 체력 변화가 전투 기록에 남는다", s24.getEvents().stream().anyMatch(x -> x.getType() == BattleEvent.Type.HEALTH_CHANGED
-                && x.getTarget().equals("정예몹1") && x.getFrom() == 80 && x.getTo() == 60));
+                && x.getTarget().equals("정예몹1") && x.getFrom() == 80 && x.getTo() == 50));
 
         // --- 추격의 덫 ---
         List<PartyMember> trapParty = new ArrayList<>(List.of(new TrapHunter("추격자"), new Paladin("성기사"), new Priest("수호자")));

@@ -1272,7 +1272,7 @@ class ScenePanel extends JPanel
     private static String chipText(StatusEffect e)
     {
         String name = shortName(e.getType());
-        return e.getType() == StatusEffect.Type.MARK ? name : name + " " + e.getTurnsLeft();
+        return e.getType() == StatusEffect.Type.MARK ? name : name + (e.getType() == StatusEffect.Type.POISON ? " x" : " ") + e.getTurnsLeft();
     }
 
     private static String shortName(StatusEffect.Type t)
@@ -1454,7 +1454,11 @@ class ScenePanel extends JPanel
         g.setFont(UI_BOLD);
         if (aim != null && hint != null)
         {
-            drawShadowed(g, hint, w / 2, 90, new Color(0x7BE08A));
+            String[] lines = hint.split("\n");
+            for (int i = 0; i < lines.length; i++)
+            {
+                drawShadowed(g, lines[i], w / 2, 90 + 24 * i, i == 0 ? new Color(0x7BE08A) : new Color(0xF2E6B8));
+            }
             return;
         }
         long age = now - announceSince;

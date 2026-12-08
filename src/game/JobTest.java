@@ -521,6 +521,8 @@ public class JobTest
         }
         friend2.setHealthPoint(50);
         List<Skill.Target> plan = waterfall.targetPlan(dr2);
+        check("폭포수: 조준 안내에 정확한 효과가 나온다 (회복 112, 중독 2스택 33)", waterfall.planDetail(dr2, 1).equals("체력 112 회복")
+                && waterfall.planDetail(dr2, 2).contains("중독 2스택") && waterfall.planDetail(dr2, 2).contains("스택당 33"));
         check("폭포수: 물약마다 대상 종류(해로운 건 적, 이로운 건 아군)와 설명",
                 plan.equals(List.of(Skill.Target.ENEMY, Skill.Target.ALLY, Skill.Target.ENEMY, Skill.Target.ENEMY))
                 && "회복 물약".equals(waterfall.planLabel(dr2, 1)));
@@ -529,8 +531,8 @@ public class JobTest
         check("폭포수: 기절은 턴 수 2배(1 -> 2)", e1b.getEffects().has(StatusEffect.Type.STUN)
                 && e1b.getEffects().getAll().get(0).getTurnsLeft() == 2);
         check("폭포수: 회복량 1.5배 (75 -> 112)", friend2.getHealthPoint() == 162);
-        check("폭포수: 중독은 피해 1.5배(112), 턴 2배(2)", near(e2b.getEffects().total(StatusEffect.Type.POISON), 112)
-                && e2b.getEffects().getAll().get(0).getTurnsLeft() == 2);
+        check("폭포수: 중독은 스택 하나가 지능 150의 15%의 1.5배(33), 스택 2배(2) = 합계 66",
+                near(e2b.getEffects().total(StatusEffect.Type.POISON), 66) && e2b.getEffects().getAll().get(0).getTurnsLeft() == 2);
         check("폭포수: 마법 피해 1.5배 (112)", e1b.hp == 188);
 
         PotionMage dr3 = new PotionMage("의사3");
@@ -571,9 +573,10 @@ public class JobTest
         tb.setRandom(picks(0, 1, 0));
         tb.start();
         check("독화살 연사: 마나 30, 쿨타임 2", th.getSkills().get(0).use(th, tb, null) && th.getMana() == 70);
-        check("독화살 연사: 무작위 적에게 3발, 각각 중독(지능 20의 50% = 10), 2턴",
-                near(t1.getEffects().total(StatusEffect.Type.POISON), 20) && near(t2.getEffects().total(StatusEffect.Type.POISON), 10)
-                && t3.getEffects().getAll().isEmpty() && t2.getEffects().getAll().get(0).getTurnsLeft() == 2);
+        check("독화살 연사: 무작위 적에게 3발, 한 발에 중독 1스택(지능 20의 50% = 10), 한 적의 중독은 하나로 합쳐진다",
+                near(t1.getEffects().total(StatusEffect.Type.POISON), 20) && t1.getEffects().getAll().size() == 1
+                && t1.getEffects().getAll().get(0).getTurnsLeft() == 2 && near(t2.getEffects().total(StatusEffect.Type.POISON), 10)
+                && t3.getEffects().getAll().isEmpty() && t2.getEffects().getAll().get(0).getTurnsLeft() == 1);
         check("약점 포착: 디버프 없는 적은 피해 그대로(40)", th.damageOn(t3, th.getStrength()) == 40);
         check("약점 포착: 디버프(중독)에 걸린 적은 피해 +15% (46)", th.damageOn(t2, th.getStrength()) == 46);
         t3.getEffects().add(new StatusEffect(StatusEffect.Type.STUN, 0, 1));

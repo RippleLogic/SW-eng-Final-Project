@@ -381,7 +381,7 @@ public class RunTest
         Monster ram = StageFactory.create(sample.getLevels().get(4).get(0), new Random(1)).get(0);
         List<Monster> pair = StageFactory.create(sample.getLevels().get(9).get(0), new Random(1));
         Monster lord = StageFactory.create(sample.getLevels().get(14).get(0), new Random(1)).get(0);
-        check("난이도: 5층 보스는 체력 1.55배(400 -> 620), 피해 1.3배", ram.getMaxHealth() == 620 && ram.damageOf(100) == 130);
+        check("난이도: 5층 보스는 체력 2.0배(400 -> 800), 피해 1.5배", ram.getMaxHealth() == 800 && ram.damageOf(100) == 150);
         check("난이도: 10층 보스는 둘 다 배율 1.0", pair.size() == 2 && pair.get(0).getMaxHealth() == 380 && pair.get(1).getMaxHealth() == 260
                 && pair.get(0).damageOf(100) == 100);
         check("난이도: 15층 보스는 체력 1.6배(450 -> 720), 피해 1.35배", lord.getMaxHealth() == 720 && lord.damageOf(100) == 135);
