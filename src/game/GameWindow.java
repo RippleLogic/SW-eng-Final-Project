@@ -259,11 +259,18 @@ public class GameWindow extends JFrame
         run = new Run(new ArrayList<>(party));
         updateGold();
         cards.show(screens, "battle");
-        chooseNext();
+        pickStage();         // 처음에는 낄 장비가 없으니 장비 창 없이 지도부터
+    }
+
+    /* 다음 스테이지로 넘어가기 전에 반드시 장비 창을 먼저 연다. 닫으면 지도로 간다. */
+    private void chooseNext()
+    {
+        openEquipment();
+        pickStage();
     }
 
     /* 지도 전체를 보여 주고, 플레이어가 고른 스테이지로 들어간다. */
-    private void chooseNext()
+    private void pickStage()
     {
         StageMap.Node node = null;
         while (node == null)
@@ -325,11 +332,37 @@ public class GameWindow extends JFrame
             return;
         }
         cancelTargeting();
+        claimLoot();
         EquipmentDialog.show(this, run);
         if (session != null)
         {
             refreshHud();
         }
+        updateGold();
+    }
+
+    /* 정예를 쓰러뜨렸으면 장비 후보 중 하나를 고르게 한다. 창을 그냥 닫으면 다시 묻는다. */
+    private void claimLoot()
+    {
+        List<Equipment> options = new ArrayList<>(run.getPendingLoot());
+        if (options.isEmpty())
+        {
+            return;
+        }
+        List<GameDialog.Choice> choices = new ArrayList<>();
+        for (Equipment e : options)
+        {
+            choices.add(new GameDialog.Choice(e.getGrade().name() + "  " + e.getName(),
+                    e.getSlot().label() + (e.getFamily() != null ? " · " + e.getFamily().label() + " 계열" : " · 모든 직업") + "\n" + e.describe(), null));
+        }
+        String who = run.getCurrent() != null && run.getCurrent().getKind() == StageMap.Kind.BOSS ? "보스" : "정예";
+        int pick = -1;
+        while (pick < 0)
+        {
+            pick = GameDialog.choose(this, who + " 보상", "<center>" + who + " 몬스터를 쓰러뜨렸습니다.<br>장비 하나를 고르세요. 고르지 않은 장비는 사라집니다.</center>", choices);
+        }
+        run.pickLoot(options.get(pick));
+        appendLog(who + " 보상: " + options.get(pick).getName());
         updateGold();
     }
 
@@ -678,7 +711,8 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
         Loot loot = run.getLastLoot();
         if (loot != null)
         {
-            appendLog("골드 +" + loot.gold + (loot.equipment != null ? ",  장비 획득: " + loot.equipment.getName() : ""));
+            appendLog("골드 +" + loot.gold + (loot.equipment != null ? ",  장비 획득: " + loot.equipment.getName()
+                    : !loot.choices.isEmpty() ? ",  보상: 장비 " + loot.choices.size() + "개 중 하나를 고른다" : ""));
             updateGold();
         }
         refreshHud();

@@ -99,7 +99,7 @@ public class RunTest
             int goldBefore = run.getGold();
             win(fought);
             run.finishStage();
-            pGoldOk &= run.getGold() > goldBefore;
+            pGoldOk &= node.getLevel() == StageMap.LAST_LEVEL ? run.getGold() == goldBefore : run.getGold() > goldBefore;   // 마지막 보스는 보상이 없다
             pBattles++;
             expected++;
         }
@@ -381,10 +381,10 @@ public class RunTest
         Monster ram = StageFactory.create(sample.getLevels().get(4).get(0), new Random(1)).get(0);
         List<Monster> pair = StageFactory.create(sample.getLevels().get(9).get(0), new Random(1));
         Monster lord = StageFactory.create(sample.getLevels().get(14).get(0), new Random(1)).get(0);
-        check("난이도: 5층 보스는 체력 2.0배(400 -> 800), 피해 1.5배", ram.getMaxHealth() == 800 && ram.damageOf(100) == 150);
-        check("난이도: 10층 보스는 둘 다 배율 1.0", pair.size() == 2 && pair.get(0).getMaxHealth() == 380 && pair.get(1).getMaxHealth() == 260
-                && pair.get(0).damageOf(100) == 100);
-        check("난이도: 15층 보스는 체력 1.6배(450 -> 720), 피해 1.35배", lord.getMaxHealth() == 720 && lord.damageOf(100) == 135);
+        check("난이도: 5층 보스는 체력 2.0배(400 -> 800), 피해 2.25배", ram.getMaxHealth() == 800 && ram.damageOf(100) == 225);
+        check("난이도: 10층 보스는 둘 다 체력 1.0배, 피해 1.5배", pair.size() == 2 && pair.get(0).getMaxHealth() == 380 && pair.get(1).getMaxHealth() == 260
+                && pair.get(0).damageOf(100) == 150);
+        check("난이도: 15층 보스는 체력 1.6배(450 -> 720), 피해 2.025배", lord.getMaxHealth() == 720 && lord.damageOf(100) == 202);
         lord.takeDamage(100000);
         check("난이도: 15층 보스가 다시 일어서는 2페이즈 체력도 같은 배율 (400 -> 640)", lord.getHealth() == 640 && lord.getMaxHealth() == 640);
 
@@ -458,7 +458,8 @@ public class RunTest
                 && pBattles == StageMap.LAST_LEVEL && pEvents == 0 && skipEvents.getPath().size() == StageMap.LAST_LEVEL);
         check("피로도: 이벤트를 피해도 15층 보스전은 14스택 (피해 -28%)", pFatigueOk && pFinalDamage == 72);
         check("진행: 클리어 뒤에는 선택지가 없다", skipEvents.choices().isEmpty());
-        check("보상: 이긴 전투마다 골드가 늘어난다", pGoldOk);
+        check("보상: 마지막 보스를 이기면 전투 보상이 없다 (보상 없음, 보상 후보 없음)", skipEvents.getLastLoot() == null && skipEvents.getPendingLoot().isEmpty());
+        check("보상: 이긴 전투마다 골드가 늘어난다 (마지막 보스는 제외)", pGoldOk);
         boolean routesDiffer = false;
         for (long seed = 0; seed < 30; seed++)
         {
@@ -472,7 +473,7 @@ public class RunTest
         // --- 보상: 골드와 장비 ---
         Random lootRandom = new Random(42);
         boolean goldRange = true, normalGrades = true, eliteGrades = true, bossGrades = true, eliteAlways = true, bossAlways = true;
-        int normalDrops = 0, eliteB = 0, bossA = 0, bossE = 0, bossCount = 0;
+        int normalDrops = 0, eliteA = 0, eliteItems = 0, bossA = 0, bossItems = 0;
         for (int i = 0; i < 5000; i++)
         {
             Loot n = Loot.roll(StageMap.Kind.NORMAL, lootRandom);
@@ -484,19 +485,67 @@ public class RunTest
                 normalDrops++;
                 normalGrades &= n.equipment.getGrade().ordinal() >= Equipment.Grade.C.ordinal();      // C, D, E만
             }
-            eliteAlways &= e.equipment != null;
-            bossAlways &= b2.equipment != null;
-            eliteGrades &= e.equipment.getGrade().ordinal() >= Equipment.Grade.B.ordinal();           // A는 안 나온다
-            eliteB += e.equipment.getGrade() == Equipment.Grade.B ? 1 : 0;
-            bossA += b2.equipment.getGrade() == Equipment.Grade.A ? 1 : 0;
-            bossE += b2.equipment.getGrade() == Equipment.Grade.E ? 1 : 0;
-            bossCount++;
+            eliteAlways &= e.equipment == null && e.choices.size() == 3;
+            bossAlways &= b2.equipment == null && b2.choices.size() == 3;
+            for (Equipment c : e.choices)
+            {
+                eliteGrades &= c.getGrade() == Equipment.Grade.A || c.getGrade() == Equipment.Grade.B;
+                eliteA += c.getGrade() == Equipment.Grade.A ? 1 : 0;
+                eliteItems++;
+            }
+            for (Equipment c : b2.choices)
+            {
+                bossGrades &= c.getGrade() == Equipment.Grade.A || c.getGrade() == Equipment.Grade.B;
+                bossA += c.getGrade() == Equipment.Grade.A ? 1 : 0;
+                bossItems++;
+            }
         }
         check("보상: 골드는 전투 종류별 범위 안의 무작위 값이다 (일반 20~40, 정예 50~90, 보스 100~150)", goldRange);
         check("보상: 일반 전투는 확률로 장비가 나오고(약 35%) C등급까지만 나온다", normalGrades && normalDrops > 1500 && normalDrops < 2000);
-        check("보상: 정예 전투는 장비가 반드시 나오고 B등급까지다", eliteAlways && eliteGrades && eliteB > 0);
-        check("보상: 보스 전투는 장비가 반드시 나오고 A등급까지 나올 수 있다", bossAlways && bossA > 0);
-        check("보상: 등급이 높을수록 적게 나온다 (보스 전투에서 A보다 E가 많다)", bossE > bossA);
+        check("보상: 정예 전투는 A 또는 B등급 장비 3개 중 하나를 고르고, 각각 A일 확률은 약 40%", eliteAlways && eliteGrades
+                && eliteA > eliteItems * 35 / 100 && eliteA < eliteItems * 45 / 100);
+        check("보상: 보스 전투도 A 또는 B등급 장비 3개 중 하나를 고르고, 각각 A일 확률은 약 40%", bossAlways && bossGrades
+                && bossA > bossItems * 35 / 100 && bossA < bossItems * 45 / 100);
+        // 정예 보상 고르기: 정예 칸을 찾아 이긴다
+        Run elite = null;
+        for (int seed = 1; seed < 60 && elite == null; seed++)
+        {
+            Run r = new Run(party(), new Random(seed));
+            while (r.getState() == Run.State.MAP && elite == null)
+            {
+                StageMap.Node next = r.choices().stream().filter(n -> n.getKind() == StageMap.Kind.ELITE).findFirst()
+                        .orElse(r.choices().stream().filter(n -> n.getKind() == StageMap.Kind.NORMAL).findFirst().orElse(null));
+                if (next == null)
+                {
+                    break;
+                }
+                BattleSession fight = r.startStage(next, msg -> { });
+                win(fight);
+                r.finishStage();
+                if (next.getKind() == StageMap.Kind.ELITE)
+                {
+                    elite = r;
+                }
+            }
+        }
+        check("정예 보상: 정예를 이기면 후보 3개가 나오고 아직 가방에 없다", elite != null && elite.getPendingLoot().size() == 3
+                && elite.getLastLoot().equipment == null);
+        int bagBefore = elite.getInventory().size();
+        Equipment second = elite.getPendingLoot().get(1);
+        elite.pickLoot(second);
+        check("정예 보상: 고른 장비만 가방에 들어가고 후보는 사라진다", elite.getInventory().size() == bagBefore + 1
+                && elite.getInventory().contains(second) && elite.getPendingLoot().isEmpty());
+        boolean wrongPick = false;
+        try
+        {
+            elite.pickLoot(second);
+        }
+        catch (IllegalArgumentException ex)
+        {
+            wrongPick = true;
+        }
+        check("정예 보상: 후보가 아닌 장비는 고를 수 없다", wrongPick);
+
         Run earned = new Run(party(), new Random(9));
         BattleSession firstFight = earned.startStage(earned.choices().get(0), msg -> { });
         win(firstFight);
