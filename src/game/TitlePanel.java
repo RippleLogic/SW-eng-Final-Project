@@ -24,9 +24,9 @@ class TitlePanel extends JPanel
     private static final Color GOLD = new Color(0xE3B74D);
     private static final Color GOLD_DIM = new Color(0x8F7436);
     private static final Color PARCH = new Color(0xD8C9A3);
-    private static final Font TITLE = new Font("Batang", Font.BOLD, 60);
-    private static final Font SUB = new Font("Batang", Font.PLAIN, 20);
-    private static final Font BUTTON = new Font("Batang", Font.BOLD, 20);
+    private static final Font TITLE = Fonts.title(60);
+    private static final Font SUB = Fonts.ui(Font.PLAIN, 20);
+    private static final Font BUTTON = Fonts.ui(Font.BOLD, 20);
 
     // 그림에만 쓰는 파티. 게임의 파티는 새 게임을 시작할 때 따로 만든다.
     private final List<PartyMember> models =

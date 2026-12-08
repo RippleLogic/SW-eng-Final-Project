@@ -71,12 +71,12 @@ final class GameDialog extends JDialog
 
         JLabel head = new JLabel(title, SwingConstants.CENTER);
         head.setForeground(GOLD);
-        head.setFont(new Font("Batang", Font.BOLD, 24));
+        head.setFont(Fonts.title(24));
         root.add(head, BorderLayout.NORTH);
 
         JLabel body = new JLabel("<html>" + html + "</html>", SwingConstants.CENTER);
         body.setForeground(PARCH);
-        body.setFont(new Font("Malgun Gothic", Font.PLAIN, 14));
+        body.setFont(Fonts.ui(Font.PLAIN, 16));
         root.add(body, BorderLayout.CENTER);
 
         JPanel row = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
@@ -184,11 +184,11 @@ final class GameDialog extends JDialog
                 f.dispose();
                 y = h - 24;
             }
-            g.setFont(new Font("Batang", Font.BOLD, 17));
+            g.setFont(Fonts.ui(Font.BOLD, 17));
             centered(g, choice.label, w, y, hover ? new Color(0xF2D27A) : PARCH);
             if (choice.detail != null)
             {
-                g.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+                g.setFont(Fonts.ui(Font.PLAIN, 15));
                 int line = choice.figure != null ? h - 8 : y + 28;
                 for (String text : choice.detail.split("\n"))
                 {

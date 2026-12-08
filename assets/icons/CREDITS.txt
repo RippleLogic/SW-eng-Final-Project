@@ -1,0 +1,11 @@
+Icons from https://game-icons.net
+Licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+Colors are applied by the game.
+
+Lorc: hammer-drop, enlightenment, echo-ripples, sunbeams, barbed-spear, hunting-horn, axe-swing,
+      bleeding-wound, poison-bottle, arrow-cluster, wolf-trap, run, magic-swirl, brain, vortex,
+      heart-drop, big-wave, hourglass, terror, gluttonous-smile, crossed-swords, sands-of-time,
+      round-bottom-flask
+Delapouite: healing, health-potion, waterfall, fishing-lure, stairs-goal
+Skoll: sight-disabled, fangs
+sbed: water-drop

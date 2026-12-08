@@ -159,6 +159,12 @@ public class EliteMob extends Monster
     }
 
     @Override
+    public int intentHits()
+    {
+        return kind == Kind.LEECH_HOST && leeches > 0 ? leeches : 1;
+    }
+
+    @Override
     protected double heavyMultiplier()
     {
         return kind == Kind.HEADSMAN ? EXECUTE_MULTIPLIER : super.heavyMultiplier();

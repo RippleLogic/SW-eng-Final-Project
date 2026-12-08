@@ -72,9 +72,9 @@ class ShopDialog extends JDialog
 
         JLabel head = new JLabel("상점", SwingConstants.CENTER);
         head.setForeground(GOLD);
-        head.setFont(new Font("Batang", Font.BOLD, 24));
+        head.setFont(Fonts.title(24));
         goldLabel.setForeground(PARCH);
-        goldLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 16));
+        goldLabel.setFont(Fonts.ui(Font.BOLD, 16));
         JPanel top = new JPanel(new GridLayout(2, 1, 0, 2));
         top.setOpaque(false);
         top.setBorder(BorderFactory.createEmptyBorder(14, 10, 0, 10));
@@ -90,7 +90,7 @@ class ShopDialog extends JDialog
         add(center, BorderLayout.CENTER);
 
         ownedLabel.setForeground(new Color(0xCDBF9B));
-        ownedLabel.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+        ownedLabel.setFont(Fonts.ui(Font.PLAIN, 16));
         reroll.addActionListener(e ->
         {
             shop.reroll();
@@ -128,7 +128,7 @@ class ShopDialog extends JDialog
         b.setBackground(new Color(0x2A211B));
         b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GOLD_DIM),
                 BorderFactory.createEmptyBorder(6, 20, 6, 20)));
-        b.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        b.setFont(Fonts.ui(Font.BOLD, 14));
         return b;
     }
 
@@ -189,10 +189,10 @@ class ShopDialog extends JDialog
             g.fill(gem);
             g.setColor(grade.brighter());
             g.draw(gem);
-            g.setFont(new Font("Batang", Font.BOLD, 28));
+            g.setFont(Fonts.title(28));
             text(g, item.getGrade().name(), cx, cy + 10, Color.WHITE);
 
-            g.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+            g.setFont(Fonts.ui(Font.BOLD, 14));
             text(g, item.getName(), cx, h - 36, sold ? new Color(0x8A8078) : PARCH);
             if (sold)
             {

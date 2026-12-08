@@ -89,10 +89,10 @@ class PartySelectDialog extends JDialog
 
         JLabel head = new JLabel("모험을 함께 떠날 아군 " + PARTY_SIZE + "명을 고르세요", SwingConstants.CENTER);
         head.setForeground(GOLD);
-        head.setFont(new Font("Batang", Font.BOLD, 24));
+        head.setFont(Fonts.title(24));
         JLabel hint = new JLabel("고른 순서대로 앞에서부터 섭니다. 앞에 선 아군이 적의 공격을 먼저 받습니다.", SwingConstants.CENTER);
         hint.setForeground(PARCH);
-        hint.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+        hint.setFont(Fonts.ui(Font.PLAIN, 16));
         JPanel top = new JPanel(new GridLayout(2, 1, 0, 2));
         top.setOpaque(false);
         top.setBorder(BorderFactory.createEmptyBorder(14, 10, 0, 10));
@@ -107,7 +107,7 @@ class PartySelectDialog extends JDialog
         {
             JLabel l = new JLabel(attribute + " 속성", SwingConstants.CENTER);
             l.setForeground(GOLD);
-            l.setFont(new Font("Batang", Font.BOLD, 18));
+            l.setFont(Fonts.ui(Font.BOLD, 18));
             headers.add(l);
         }
         JPanel grid = new JPanel(new GridLayout(3, 3, 10, 8));
@@ -127,7 +127,7 @@ class PartySelectDialog extends JDialog
 
         // 아래: 고른 파티와 버튼
         slots.setForeground(PARCH);
-        slots.setFont(new Font("Malgun Gothic", Font.BOLD, 15));
+        slots.setFont(Fonts.ui(Font.BOLD, 17));
         JButton reset = button("다시 고르기");
         reset.addActionListener(e ->
         {
@@ -186,7 +186,7 @@ class PartySelectDialog extends JDialog
         b.setBackground(new Color(0x2A211B));
         b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GOLD_DIM),
                 BorderFactory.createEmptyBorder(6, 22, 6, 22)));
-        b.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        b.setFont(Fonts.ui(Font.BOLD, 16));
     }
 
     private void toggle(Job j)
@@ -291,10 +291,10 @@ class PartySelectDialog extends JDialog
 
             int x = 128;
             PartyMember m = job.sample;
-            g.setFont(new Font("Batang", Font.BOLD, 19));
+            g.setFont(Fonts.ui(Font.BOLD, 19));
             g.setColor(PARCH);
             g.drawString(job.name, x, 26);
-            g.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+            g.setFont(Fonts.ui(Font.PLAIN, 15));
             g.setColor(new Color(0x9FB7D6));
             g.drawString(job.attribute + " 속성 · " + job.mainStat, x, 43);
             g.setColor(new Color(0xCDBF9B));
@@ -315,7 +315,7 @@ class PartySelectDialog extends JDialog
                 g.setColor(GOLD);
                 g.fillOval(w - 40, 10, 28, 28);
                 g.setColor(new Color(0x14100D));
-                g.setFont(new Font("Malgun Gothic", Font.BOLD, 16));
+                g.setFont(Fonts.ui(Font.BOLD, 16));
                 FontMetrics fm = g.getFontMetrics();
                 String n = String.valueOf(order + 1);
                 g.drawString(n, w - 26 - fm.stringWidth(n) / 2, 30);

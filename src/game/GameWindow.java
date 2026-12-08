@@ -33,7 +33,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -48,14 +47,14 @@ public class GameWindow extends JFrame
     private static final Color GOLD_DIM = new Color(0x8F7436);
     private static final Color PARCH = new Color(0xD8C9A3);
     private static final Color PANEL = new Color(0x14100D);
-    private static final Font GLYPH = new Font("Batang", Font.BOLD, 26);
-    private static final Font NAME = new Font("Batang", Font.BOLD, 22);
-    private static final Font BUTTON_TITLE = new Font("Malgun Gothic", Font.BOLD, 12);
-    private static final Font BUTTON_SUMMARY = new Font("Malgun Gothic", Font.BOLD, 12);
-    private static final Font BUTTON_SUB = new Font("Malgun Gothic", Font.PLAIN, 11);
-    private static final Font BUTTON_KEY = new Font("Malgun Gothic", Font.BOLD, 11);
-    private static final Font STAT = new Font("Malgun Gothic", Font.PLAIN, 13);
-    private static final Font STATE = new Font("Malgun Gothic", Font.PLAIN, 12);
+    private static final Font GLYPH = Fonts.title(26);
+    private static final Font NAME = Fonts.ui(Font.BOLD, 24);
+    private static final Font BUTTON_TITLE = Fonts.ui(Font.BOLD, 16);
+    private static final Font BUTTON_SUMMARY = Fonts.ui(Font.BOLD, 15);
+    private static final Font BUTTON_SUB = Fonts.ui(Font.PLAIN, 14);
+    private static final Font BUTTON_KEY = Fonts.ui(Font.BOLD, 14);
+    private static final Font STAT = Fonts.ui(Font.PLAIN, 16);
+    private static final Font STATE = Fonts.ui(Font.PLAIN, 15);
 
     private Run run;
     private BattleSession session;
@@ -68,9 +67,10 @@ public class GameWindow extends JFrame
     private final JPanel screens = new JPanel(cards);
     private final TitlePanel title = new TitlePanel(this::newGame, this::showHelp, () -> System.exit(0));
     private final ScenePanel scene = new ScenePanel();
-    private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 14));
+    private final EndPanel end = new EndPanel(this::newGame, () -> cards.show(screens, "title"));
+    private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 12));
     private final PortraitPanel portrait = new PortraitPanel();
-    private final JTextArea logArea = new JTextArea();
+    private final BattleLog logArea = new BattleLog();
     private final List<SkillButton> buttons = new ArrayList<>();
     private final Timer enemyTimer = new Timer(850, e -> enemyTick());
     private final Timer animTimer = new Timer(33, e ->
@@ -82,6 +82,10 @@ public class GameWindow extends JFrame
         if (title.isShowing())      // 보이는 화면만 다시 그린다
         {
             title.repaint();
+        }
+        else if (end.isShowing())
+        {
+            end.repaint();
         }
         else
         {
@@ -125,22 +129,16 @@ public class GameWindow extends JFrame
         top.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         top.add(buttonsTop, BorderLayout.EAST);
         stageLabel.setForeground(GOLD);
-        stageLabel.setFont(new Font("Batang", Font.BOLD, 18));
+        stageLabel.setFont(Fonts.ui(Font.BOLD, 21));
         top.add(stageLabel, BorderLayout.WEST);
         goldLabel.setForeground(PARCH);
-        goldLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 15));
+        goldLabel.setFont(Fonts.ui(Font.BOLD, 19));
         top.add(goldLabel, BorderLayout.CENTER);
 
         // 하단 HUD: 초상화 | 스킬바 | 로그
         skillBar.setOpaque(false);
-        logArea.setEditable(false);
-        logArea.setLineWrap(true);
-        logArea.setWrapStyleWord(true);
-        logArea.setBackground(new Color(0x0E0A08));
-        logArea.setForeground(new Color(0xCDBF9B));
-        logArea.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
         JScrollPane logScroll = new JScrollPane(logArea);
-        logScroll.setPreferredSize(new Dimension(200, 0));
+        logScroll.setPreferredSize(new Dimension(260, 0));
         logScroll.setBorder(BorderFactory.createLineBorder(new Color(0x3A2E24)));
 
         JPanel hud = new JPanel(new BorderLayout(8, 0));
@@ -148,7 +146,7 @@ public class GameWindow extends JFrame
         hud.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(2, 0, 0, 0, GOLD_DIM),
                 BorderFactory.createEmptyBorder(8, 8, 8, 8)));
-        hud.setPreferredSize(new Dimension(0, 190));
+        hud.setPreferredSize(new Dimension(0, 212));
         hud.add(portrait, BorderLayout.WEST);
         hud.add(skillBar, BorderLayout.CENTER);
         hud.add(logScroll, BorderLayout.EAST);
@@ -159,9 +157,10 @@ public class GameWindow extends JFrame
         battleScreen.add(hud, BorderLayout.SOUTH);
         screens.add(title, "title");        // 먼저 넣은 시작 화면이 처음에 보인다
         screens.add(battleScreen, "battle");
+        screens.add(end, "end");
         add(screens, BorderLayout.CENTER);
         setSize(1240, 830);
-        setMinimumSize(new Dimension(1100, 740));
+        setMinimumSize(new Dimension(1200, 740));
         setLocationRelativeTo(null);
 
         scene.setListener(unit ->
@@ -217,7 +216,7 @@ public class GameWindow extends JFrame
 
     private static final String HELP = "<div style='width:520px'>"
             + "<b><font color='#E3B74D'>진행</font></b><br>"
-            + "· 지도에서 길을 골라 올라가 15층의 보스를 쓰러뜨리면 클리어 (● 일반, ◆ 정예, ★ 보스, ✚ 이벤트)<br>"
+            + "· 지도에서 길을 골라 올라가 15층의 보스를 쓰러뜨리면 클리어 (● 일반, ◆ 정예, ★ 보스, ＋ 이벤트)<br>"
             + "· 아군 3명을 고르며, 고른 순서대로 앞에서부터 섭니다<br>"
             + "· 체력은 이어지고, 방어도와 마나는 전투가 끝나면 가득 찹니다<br>"
             + "· 이벤트 칸에서는 상점(장비 구입)과 여관(체력 25% 회복, 피로도 제거) 중 하나를 고릅니다<br><br>"
@@ -229,7 +228,8 @@ public class GameWindow extends JFrame
             + "<b><font color='#E3B74D'>화면 읽기</font></b><br>"
             + "· 적 머리 위는 다음 행동: 빨강 = 공격(숫자는 예상 피해), 주황 = 힘 모으기, 보라 = 소환, 초록 = 회복<br>"
             + "· 캐릭터에 마우스를 올리면 능력치와 걸린 효과의 설명이 나옵니다<br>"
-            + "· 전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다 (정예 B등급, 보스 A등급까지 확정)"
+            + "· 전투에서 이기면 골드를 얻고 장비가 나올 수 있습니다 (정예 B등급, 보스 A등급까지 확정)<br><br>"
+            + "<font color='#8A8070'>아이콘: game-icons.net (Lorc, Delapouite, Skoll, sbed), CC BY 3.0</font>"
             + "</div>";
 
     /* 새 게임: 함께할 아군 3명을 고르고, 지도에서 길을 고르면 시작한다. 파티 선택을 취소하면 아무것도 바뀌지 않는다.
@@ -379,7 +379,7 @@ public class GameWindow extends JFrame
         switch (e.getType())
         {
             case BASIC_ATTACK:
-                scene.attack(actor, target, 0);
+                strikeMotion(actor, target, 0);
                 scene.announce(e.getActor() + "  공격  →  " + e.getTarget(), GOLD);
                 break;
             case SKILL_USED:
@@ -389,9 +389,9 @@ public class GameWindow extends JFrame
                 scene.announce(e.getActor() + "  대기", GOLD);
                 break;
             case COMBINED_ATTACK:
-                scene.attack(actor, target, 300);        // 먼저 공격한 아군 뒤에 이어서 달려든다
-                scene.callout("합동 공격!", new Color(0xB98BF0));
-                scene.announce(e.getActor() + "  —  합동 공격  →  " + e.getTarget(), new Color(0xB98BF0));
+                strikeMotion(actor, target, 300);        // 먼저 공격한 아군 뒤에 이어서 공격한다
+                scene.callout("합동 공격", new Color(0xD9A441));
+                scene.announce(e.getActor() + "  —  합동 공격  →  " + e.getTarget(), new Color(0xD9A441));
                 break;
             case MONSTER_ACT:
             {
@@ -400,12 +400,17 @@ public class GameWindow extends JFrame
                 String text = e.getActor() + "  —  " + e.getDetail();
                 if (m.intentType().isAttack() && victim != null)
                 {
-                    scene.attack(m, victim, 0);
+                    strikeMotion(m, victim, 0);
+                    if (m.intentHits() > 1)
+                    {
+                        scene.flurry(victim, m.intentHits());
+                    }
                     text += "  →  " + victim.getName();
                 }
                 else if (m.intentType() == Monster.Intent.ATTACK_ALL)
                 {
                     scene.cast(m, alive(session.getAllies()), enemyColor, 0);
+                    scene.sweep(m, alive(session.getAllies()));
                     text += "  →  아군 전체";
                 }
                 else
@@ -428,17 +433,55 @@ public class GameWindow extends JFrame
         }
     }
 
-    private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
+/* 활과 마법을 쓰는 쪽은 제자리에서 쏘고, 나머지는 달려들어 벤다 */
+private void strikeMotion(Combatant actor, Combatant target, long delay)
+{
+    NormalMob.Kind mob = actor instanceof NormalMob ? ((NormalMob) actor).getKind() : null;
+    if (actor instanceof TrapHunter || mob == NormalMob.Kind.CROSSBOWMAN)
+    {
+        scene.shoot(actor, target, "arrow", new Color(0xFFE6B8), delay);
+    }
+    else if (actor instanceof Priest)
+    {
+        scene.shoot(actor, target, "orb", new Color(0xFFD566), delay);
+    }
+    else if (actor instanceof Necromancer)
+    {
+        scene.shoot(actor, target, "orb", new Color(0xA877F0), delay);
+    }
+    else if (mob == NormalMob.Kind.CHOIR || actor instanceof Inquisitor)
+    {
+        scene.shoot(actor, target, "orb", new Color(0xE0503F), delay);
+    }
+    else
+    {
+        scene.attack(actor, target, delay);
+    }
+}
+
+private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
     {
         String text = e.getActor() + "  —  " + e.getDetail();
-        if (target instanceof Monster)
+        String element = actor instanceof Paladin || actor instanceof Priest || actor instanceof LightKnight ? "holy"
+                : actor instanceof PressureTank || actor instanceof Necromancer || actor instanceof Executioner ? "dark" : "human";
+        if (e.getDetail().startsWith("물약 던지기") && target != null)
         {
-            scene.attack(actor, target, 0);
+            scene.shoot(actor, target, "flask", new Color(target instanceof Monster ? 0xA6D83A : 0x58D890), 0);
+            text += "  →  " + e.getTarget();
+        }
+        else if (target instanceof Monster)
+        {
+            strikeMotion(actor, target, 0);
+            scene.burst(List.of(target), element);
             text += "  →  " + e.getTarget();
         }
         else if (target != null)
         {
             scene.cast(actor, List.of(target), new Color(0x6FE07C), 0);
+            if (!element.equals("human"))
+            {
+                scene.burst(List.of(target), element);
+            }
             text += "  →  " + e.getTarget();
         }
         else
@@ -455,6 +498,10 @@ public class GameWindow extends JFrame
             boolean self = skill != null && skill.getTarget() == Skill.Target.SELF;
             scene.cast(actor, foes ? alive(session.getMonsters()) : self ? List.of(actor) : alive(session.getAllies()),
                     foes ? new Color(0xF0A030) : new Color(0x5AA2F0), 0);
+            if (foes || !element.equals("human"))
+            {
+                scene.burst(foes ? alive(session.getMonsters()) : self ? List.of(actor) : alive(session.getAllies()), element);
+            }
             text += foes ? "  →  적 전체" : self ? "" : "  →  아군 전체";
         }
         scene.announce(text, GOLD);
@@ -510,14 +557,14 @@ public class GameWindow extends JFrame
     /* 행동을 고르면 화살표가 포인터를 따라다니고, 대상을 클릭하면 action이 실행된다 */
     private void aim(Skill.Target kind, String actionName, Consumer<Combatant> action)
     {
-        String who = kind == Skill.Target.ENEMY ? "대상 적을 클릭하세요"
-                : kind == Skill.Target.ALL_ENEMIES ? "적을 클릭하세요 (적 전체에게 적용)"
-                : kind == Skill.Target.ALLY ? "대상 아군을 클릭하세요"
+        String who = kind == Skill.Target.ENEMY ? "공격할 적을 클릭하세요"
+                : kind == Skill.Target.ALL_ENEMIES ? "아무 적이나 클릭 (적 전체에 적용)"
+                : kind == Skill.Target.ALLY ? "아군을 클릭하세요"
                 : kind == Skill.Target.SELF ? "자신을 클릭하세요"
-                : kind == Skill.Target.OTHER_ALLY ? "본인을 뺀 아군을 클릭하세요"
-                : kind == Skill.Target.ANY ? "대상(아군 또는 적)을 클릭하세요" : "아군을 클릭하세요 (아군 전체에게 적용)";
+                : kind == Skill.Target.OTHER_ALLY ? "다른 아군을 클릭하세요"
+                : kind == Skill.Target.ANY ? "아군이나 적을 클릭하세요" : "아무 아군이나 클릭 (아군 전체에 적용)";
         pendingAction = action;
-        scene.setTargeting(kind, "[" + actionName + "]  " + who + "   (Esc / 우클릭: 취소)");
+        scene.setTargeting(kind, actionName + " — " + who + "  (우클릭: 취소)");
     }
 
     private void onSkill(Skill skill)
@@ -586,9 +633,11 @@ public class GameWindow extends JFrame
                 break;
             case CLEARED:
                 scene.setBanner("클 리 어", GOLD);
+                showEndLater(true);
                 break;
             default:
                 scene.setBanner("전  멸", new Color(0xB5322B));
+                showEndLater(false);
                 break;
         }
         Loot loot = run.getLastLoot();
@@ -598,6 +647,23 @@ public class GameWindow extends JFrame
             updateGold();
         }
         refreshHud();
+    }
+
+    /* 마지막 장면을 잠깐 보여 준 뒤 종료 화면으로 넘어간다. 그 사이에 새 게임을 시작했으면 넘어가지 않는다. */
+    private void showEndLater(boolean cleared)
+    {
+        Run finished = run;
+        Timer timer = new Timer(2200, e ->
+        {
+            if (run == finished)
+            {
+                StageMap.Node last = run.getCurrent();
+                end.show(cleared, run.getParty(), last == null ? "-" : last.getLabel(), run.getGold(), run.getInventory().size());
+                cards.show(screens, "end");
+            }
+        });
+        timer.setRepeats(false);
+        timer.start();
     }
 
     private void enemyTick()
@@ -640,6 +706,11 @@ public class GameWindow extends JFrame
         {
             int[] b = before.get(c);
             int[] a = after.get(c);
+            int lost = Math.max(0, b[0] - a[0]) + Math.max(0, b[1] - a[1]);
+            if (lost > 0)
+            {
+                scene.damaged(c, lost, b[1] > 0 && a[1] == 0);
+            }
             if (a[0] < b[0])
             {
                 scene.floater(c, "-" + (b[0] - a[0]), red);
@@ -648,6 +719,7 @@ public class GameWindow extends JFrame
             else if (a[0] > b[0])
             {
                 scene.floater(c, "+" + (a[0] - b[0]), green);
+                scene.restored(c, false);
             }
             if (a[1] < b[1])
             {
@@ -657,10 +729,15 @@ public class GameWindow extends JFrame
             else if (a[1] > b[1])
             {
                 scene.floater(c, "+" + (a[1] - b[1]), steel);
+                scene.guarded(c);
             }
             if (a[2] > b[2])
             {
                 scene.floater(c, "+" + (a[2] - b[2]) + " MP", blue);
+                if (a[2] - b[2] > 5)       // 행동마다 조금씩 차는 마나는 효과를 내지 않는다
+                {
+                    scene.restored(c, true);
+                }
             }
         }
     }
@@ -669,8 +746,7 @@ public class GameWindow extends JFrame
 
     private void appendLog(String message)
     {
-        logArea.append(message + "\n");
-        logArea.setCaretPosition(logArea.getDocument().getLength());
+        logArea.add(message);
     }
 
     private void refreshHud()
@@ -686,9 +762,9 @@ public class GameWindow extends JFrame
         else if (m == null)
         {
             JLabel l = new JLabel(session.getPhase() == BattleSession.Phase.OVER
-                    ? "게임이 끝났습니다. 위쪽의 '새 게임'으로 다시 시작하세요." : "적이 행동 중...");
+                    ? "전투가 끝났습니다" : "적의 차례입니다. 잠시 기다려 주세요");
             l.setForeground(PARCH);
-            l.setFont(new Font("Batang", Font.BOLD, 18));
+            l.setFont(Fonts.ui(Font.BOLD, 20));
             skillBar.add(Box.createVerticalStrut(90));
             skillBar.add(l);
         }
@@ -741,7 +817,7 @@ public class GameWindow extends JFrame
         skillBar.add(b);
     }
 
-    /* 스킬 버튼: 어두운 사각 슬롯 + 둥근 아이콘 + 단축키 번호 */
+    /* 스킬 버튼: 어두운 사각 슬롯 + 아이콘 + 단축키 번호 */
     private static class SkillButton extends JComponent
     {
         private final String title;
@@ -760,7 +836,7 @@ public class GameWindow extends JFrame
             this.ring = ring;
             this.enabled = enabled;
             this.action = action;
-            setPreferredSize(new Dimension(104, 136));
+            setPreferredSize(new Dimension(116, 160));
             setToolTipText(tip);
             addMouseListener(new MouseAdapter()
             {
@@ -819,37 +895,42 @@ public class GameWindow extends JFrame
             g.setStroke(new java.awt.BasicStroke(hover && enabled ? 3f : 2f));
             g.draw(new RoundRectangle2D.Float(1, 1, w - 3, h - 3, 8, 8));
 
-            // 아이콘: 이름의 첫 글자를 둥근 틀에 넣는다
-            g.setColor(new Color(0x0C0908));
-            g.fill(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
-            g.setColor(enabled ? ring : ring.darker().darker());
-            g.setStroke(new java.awt.BasicStroke(3f));
-            g.draw(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
-            g.setFont(GLYPH);
-            FontMetrics fm = g.getFontMetrics();
-            String glyph = title.substring(0, 1);
-            g.setColor(enabled ? new Color(0xEBDDB5) : new Color(0x6A6252));
-            g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 35);
+            // 아이콘. 없는 버튼(다음 층)은 이름의 첫 글자를 둥근 틀에 넣는다
+            Color tint = !enabled ? new Color(0x6A6252) : title.equals("턴 넘기기") && sub.length() > 0 ? ring : null;
+            FontMetrics fm;
+            if (!SkillIcons.draw(g, title, w / 2 - 21, 7, 42, tint))
+            {
+                g.setColor(new Color(0x0C0908));
+                g.fill(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
+                g.setColor(enabled ? ring : ring.darker().darker());
+                g.setStroke(new java.awt.BasicStroke(3f));
+                g.draw(new Ellipse2D.Float(w / 2f - 19, 8, 38, 38));
+                g.setFont(GLYPH);
+                fm = g.getFontMetrics();
+                String glyph = title.substring(0, 1);
+                g.setColor(enabled ? new Color(0xEBDDB5) : new Color(0x6A6252));
+                g.drawString(glyph, (w - fm.stringWidth(glyph)) / 2, 35);
+            }
 
             g.setFont(BUTTON_TITLE);
             fm = g.getFontMetrics();
             g.setColor(enabled ? PARCH : new Color(0x7A7260));
-            g.drawString(title, (w - fm.stringWidth(title)) / 2, 63);
+            g.drawString(title, (w - fm.stringWidth(title)) / 2, 71);
             g.setFont(BUTTON_SUMMARY);
             fm = g.getFontMetrics();
             g.setColor(enabled ? new Color(0xE8C98A) : new Color(0x6E6650));
             for (int i = 0; i < summary.length; i++)
             {
-                g.drawString(summary[i], (w - fm.stringWidth(summary[i])) / 2, 83 + i * 16);
+                g.drawString(summary[i], (w - fm.stringWidth(summary[i])) / 2, 97 + i * 20);
             }
             g.setFont(BUTTON_SUB);
             fm = g.getFontMetrics();
             g.setColor(enabled ? new Color(0x9FB7D6) : new Color(0x8A6A60));
-            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, h - 10);
+            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, h - 12);
 
             g.setFont(BUTTON_KEY);
             g.setColor(GOLD);
-            g.drawString(String.valueOf(key), 8, 17);
+            g.drawString(String.valueOf(key), 9, 20);
 
             if (!enabled)
             {
@@ -865,7 +946,7 @@ public class GameWindow extends JFrame
     {
         PortraitPanel()
         {
-            setPreferredSize(new Dimension(270, 0));
+            setPreferredSize(new Dimension(280, 0));
             setBackground(new Color(0x0E0A08));
             setBorder(BorderFactory.createLineBorder(new Color(0x3A2E24)));
         }
@@ -901,46 +982,46 @@ public class GameWindow extends JFrame
             Figures.draw(f, c, System.currentTimeMillis());
             f.dispose();
 
-            int x = 142;
+            int x = 144;
             int y = 30;
             g.setFont(NAME);
             g.setColor(GOLD);
             g.drawString(c.getName(), x, y);
             g.setFont(STAT);
             g.setColor(PARCH);
-            y += 24;
+            y += 26;
             if (c instanceof PartyMember)
             {
                 PartyMember p = (PartyMember) c;
                 g.drawString("체력   " + p.getHealthPoint() + " / " + p.getMaxHealth(), x, y);
-                y += 19;
+                y += 21;
                 g.drawString("방어도 " + p.getArmor() + " / " + p.getMaxArmor(), x, y);
-                y += 19;
+                y += 21;
                 g.drawString("마나   " + p.getMana() + " / " + p.getMaxMana(), x, y);
-                y += 19;
+                y += 21;
                 if (p.getExtraStat() != null)
                 {
                     g.drawString(p.getExtraStat(), x, y);
-                    y += 19;
+                    y += 21;
                 }
                 g.drawString("힘 " + p.getStrength() + "   지능 " + p.getIntelligence(), x, y);
-                y += 19;
+                y += 21;
                 g.drawString("민첩 " + p.getAgility(), x, y);
             }
             else
             {
                 Monster m = (Monster) c;
                 g.drawString("체력   " + m.getHealth() + " / " + m.getMaxHealth(), x, y);
-                y += 19;
+                y += 21;
                 g.drawString("방어도 " + m.getArmor() + " / " + m.getMaxArmor(), x, y);
-                y += 19;
+                y += 21;
                 g.drawString("공격력 " + m.getAttack(), x, y);
             }
-            y += 22;
+            y += 24;
             g.setColor(new Color(0xB9A98A));
             g.setFont(STATE);
             String fx = "상태: " + BattleSession.effectsText(c);
-            g.drawString(fx.length() > 16 ? fx.substring(0, 15) + "…" : fx, x, y);
+            g.drawString(fx.length() > 12 ? fx.substring(0, 11) + "…" : fx, x, y);
             g.dispose();
         }
     }
@@ -956,7 +1037,7 @@ public class GameWindow extends JFrame
         catch (Exception ignored)
         {
         }
-        Font font = new Font("Malgun Gothic", Font.PLAIN, 13);
+        Font font = Fonts.ui(Font.PLAIN, 16);
         for (Object key : Collections.list(UIManager.getDefaults().keys()))
         {
             if (UIManager.get(key) instanceof Font)

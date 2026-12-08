@@ -52,9 +52,9 @@ class MapDialog extends JDialog
     private static final Color GOLD = new Color(0xE3B74D);
     private static final Color PARCH = new Color(0xD8C9A3);
     private static final Color PANEL = new Color(0x14100D);
-    private static final Font TITLE = new Font("Batang", Font.BOLD, 22);
-    private static final Font UI = new Font("Malgun Gothic", Font.PLAIN, 12);
-    private static final Font UI_BOLD = new Font("Malgun Gothic", Font.BOLD, 13);
+    private static final Font TITLE = Fonts.title(22);
+    private static final Font UI = Fonts.ui(Font.PLAIN, 15);
+    private static final Font UI_BOLD = Fonts.ui(Font.BOLD, 16);
     private static final int LEFT = 80;
     private static final int RIGHT = 40;
     private static final int ROW_GAP = 100;     // 층 사이의 간격. 지도가 이 높이보다 길면 위아래로 스크롤한다.

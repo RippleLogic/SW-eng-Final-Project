@@ -116,6 +116,12 @@ public abstract class Monster extends GameCharacter implements Combatant
         return damageOf(heavy ? (int) (attack * heavyMultiplier()) : attack);
     }
 
+    /* 다음 공격이 몇 번 때리는가. 여러 번이면 intentDamage는 모두 합한 값이다. */
+    public int intentHits()
+    {
+        return 1;
+    }
+
     /* 머리 위 예고에 덧붙일 말. 없으면 null */
     public String intentNote()
     {
