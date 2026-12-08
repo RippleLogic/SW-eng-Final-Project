@@ -63,11 +63,15 @@ public class RunTest
             for (StageMap.Node n : run.choices())
             {
                 // 이벤트를 피할 때는 이벤트 없이 보스까지 갈 수 있는 칸을, 이벤트를 찾을 때는 이벤트 칸(없으면 이벤트로 이어지는 칸)을 고른다
-                boolean wanted = visitEvents ? n.getKind() == StageMap.Kind.EVENT || (node == null && reachesEvent(n)) : avoidsEvents(n);
-                if (wanted || node == null)
+                boolean wanted = visitEvents ? reachesEvent(n) : avoidsEvents(n);
+                if (wanted && (node == null || node.getKind() != StageMap.Kind.EVENT))
                 {
                     node = n;
                 }
+            }
+            if (node == null)
+            {
+                node = run.choices().get(0);
             }
             if (node.getKind() == StageMap.Kind.EVENT)
             {
@@ -194,7 +198,7 @@ public class RunTest
         boolean shape = true, rows = true, branches = true, incoming = true, choice = true, elites = true, noCross = true;
         boolean events = true, battleRoute = true;
         boolean sawEliteNode = false, sawWide = false, sawEvent = false, sawTwoEvents = false;
-        boolean[][] countsSeen = new boolean[3][4];
+        boolean[][] countsSeen = new boolean[3][6];
         for (int seed = 0; seed < 500; seed++)
         {
             StageMap map = StageMap.generate(new Random(seed));
@@ -233,7 +237,7 @@ public class RunTest
                 if (boss)
                 {
                     int seg = l == 4 ? 0 : l == 9 ? 1 : 2;
-                    elites &= segmentElites >= 1 && segmentElites <= StageMap.MAX_ELITES[seg];
+                    elites &= segmentElites >= StageMap.MIN_ELITES[seg] && segmentElites <= StageMap.MAX_ELITES[seg];
                     events &= segmentEvents >= 1 && segmentEvents <= StageMap.MAX_EVENTS;
                     sawTwoEvents |= segmentEvents == 2;
                     countsSeen[seg][segmentElites] = true;
@@ -288,8 +292,8 @@ public class RunTest
         check("지도: 위층의 모든 스테이지에 아래에서 이어지는 가지가 있다", incoming);
         check("지도: 길이 서로 교차하지 않는다", noCross);
         check("지도: 정예는 구간마다 1개(1~4층), 1~2개(6~9층), 1~3개(11~14층), 한 층에 하나까지", elites && sawEliteNode);
-        check("지도: 구간별 정예 개수가 실제로 그 범위에서 골고루 나온다", countsSeen[0][1] && !countsSeen[0][2]
-                && countsSeen[1][1] && countsSeen[1][2] && countsSeen[2][1] && countsSeen[2][2] && countsSeen[2][3]);
+        check("지도: 구간별 정예 스테이지 수가 올라갈수록 많아지고(1~4층 1~2, 6~9층 2~3, 11~14층 3~4) 그 범위에서 골고루 나온다", countsSeen[0][1] && countsSeen[0][2] && !countsSeen[0][3]
+                && countsSeen[1][2] && countsSeen[1][3] && !countsSeen[1][1] && countsSeen[2][3] && countsSeen[2][4] && !countsSeen[2][2]);
         check("지도: 어느 갈림길에서도 일반 스테이지를 고를 수 있다", choice);
 
         // --- 적 구성 ---
@@ -312,7 +316,7 @@ public class RunTest
             }
         }
         Random random = new Random(1);
-        boolean normalOk = true, eliteOk = true, bossOk = true;
+        boolean normalOk = true, eliteOk = true, bossOk = true, eliteStrong = true;
         for (int i = 0; i < 100; i++)
         {
             List<Monster> a = StageFactory.create(normalNode, random);
@@ -321,12 +325,21 @@ public class RunTest
             normalOk &= a.size() == 3 && a.stream().allMatch(m -> m.getGrade() != Monster.Grade.ELITE)
                     && a.stream().map(Monster::getName).distinct().count() == 3;
             eliteOk &= b.size() == 3
-                    && b.stream().filter(m -> m.getGrade() == Monster.Grade.ELITE).count() == 1 + (eliteNode.getLevel() - 1) / 5
+                    && b.stream().filter(m -> m.getGrade() == Monster.Grade.ELITE).count() == Math.min(2, 1 + (eliteNode.getLevel() - 1) / 5)
                     && b.stream().map(Monster::getName).distinct().count() == 3;
             bossOk &= c.size() == 1 && c.get(0).getGrade() == Monster.Grade.MID_BOSS;
+            for (Monster m : b)
+            {
+                if (m.getGrade() == Monster.Grade.ELITE)      // 정예: 일반 배율 x 1.25 피해, 방어도 25로 시작
+                {
+                    int expected = (int) (100 * StageFactory.NORMAL_DAMAGE * (1 + StageFactory.DAMAGE_PER_FLOOR * (eliteNode.getLevel() - 1)) * StageFactory.ELITE_DAMAGE + 1e-9);
+                    eliteStrong &= m.getArmor() >= StageFactory.ELITE_ARMOR && m.damageOf(100) == expected;
+                }
+            }
         }
         check("구성: 일반 스테이지는 일반 몬스터만, 이름이 겹치지 않는다", normalOk);
-        check("구성: 정예 스테이지의 정예 수는 층 구간(1, 2, 3마리)을 따른다", eliteOk);
+        check("구성: 정예 스테이지의 정예 수는 1~5층 1마리, 6층부터 2마리", eliteOk);
+        check("난이도: 정예는 일반 배율에 피해 1.25배를 더 곱하고 방어도 25로 시작한다", eliteStrong);
         check("구성: 보스 스테이지는 중간 보스 혼자", bossOk);
         check("구성: 1층은 적 2마리", StageFactory.create(sample.getFirstChoices().get(0), random).size() == 2);
         boolean firstElite = false;

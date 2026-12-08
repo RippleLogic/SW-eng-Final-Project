@@ -19,13 +19,15 @@ public final class StageFactory
     }
 
     // 난이도 (자동 플레이 250판으로 맞춘 값): 일반 몬스터는 처음부터 체력 1.8배, 피해 1.6배이고, 한 층 오를 때마다 체력 +8%, 피해 +6%씩 더 강해진다.
-    // 정예는 일반과 같은 배율이다. 보스는 층별 배율을 따로 둔다. 모두 조정하기 쉽도록 한곳에 모았다.
+    // 정예는 일반 배율에 체력 1.4배, 피해 1.25배를 더 곱하고 방어도 25로 시작한다. 보스는 층별 배율을 따로 둔다. 모두 조정하기 쉽도록 한곳에 모았다.
     static final double NORMAL_HP = 1.8;
     static final double NORMAL_DAMAGE = 1.6;
     static final double HP_PER_FLOOR = 0.08;
     static final double DAMAGE_PER_FLOOR = 0.06;
-    static final double ELITE_HP = 1.0;
-    static final double ELITE_DAMAGE = 1.0;
+    static final double ELITE_HP = 1.4;         // 정예는 일반 몬스터 배율에 이 배율을 더 곱한다
+    static final double ELITE_DAMAGE = 1.25;
+    static final int ELITE_ARMOR = 25;          // 정예는 이 방어도를 가지고 전투를 시작한다
+    static final int MAX_ELITES_PER_STAGE = 2;     // 한 정예 스테이지에 동시에 나오는 정예의 최대 수
     // 보스별 {체력 배율, 피해 배율}: 5층, 10층(둘이 함께 나온다), 15층
     static final double[] BOSS_5 = { 2.0, 2.25 };
     static final double[] BOSS_10 = { 1.0, 1.5 };
@@ -42,6 +44,7 @@ public final class StageFactory
             {
                 case ELITE:
                     m.scale(floorHp * ELITE_HP, floorDamage * ELITE_DAMAGE);
+                    ((Monster) m).gainArmor(ELITE_ARMOR);
                     break;
                 case NORMAL:
                     m.scale(floorHp, floorDamage);
@@ -72,7 +75,8 @@ public final class StageFactory
         }
 
         int size = node.getLevel() == 1 ? 2 : 3;
-        int eliteCount = node.getKind() == StageMap.Kind.ELITE ? 1 + (node.getLevel() - 1) / 5 : 0;
+        // 정예 스테이지의 정예 수: 1~5층 1마리, 6층부터는 2마리 (남는 자리는 일반 몬스터)
+        int eliteCount = node.getKind() == StageMap.Kind.ELITE ? Math.min(MAX_ELITES_PER_STAGE, 1 + (node.getLevel() - 1) / 5) : 0;
 
         // 전투 기록은 이름으로 대상을 구분하므로 일반 몬스터는 종류가 겹치지 않게 뽑는다
         List<NormalMob.Kind> kinds = new ArrayList<>(NORMALS);

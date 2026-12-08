@@ -61,6 +61,12 @@ final class GameDialog extends JDialog
 
     GameDialog(Frame owner, String title, String html, List<Choice> choices)
     {
+        this(owner, title, html, choices, null, null);
+    }
+
+    /* extraLabel이 있으면 선택지 아래에 버튼을 하나 더 둔다. 누르면 extra를 실행하고(창은 닫히지 않는다), E 키로도 누른다. */
+    GameDialog(Frame owner, String title, String html, List<Choice> choices, String extraLabel, Runnable extra)
+    {
         super(owner, title, true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
@@ -90,7 +96,28 @@ final class GameDialog extends JDialog
             root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_1 + i, 0), "pick" + i);
             root.getActionMap().put("pick" + i, action(() -> pick(index)));
         }
-        root.add(row, BorderLayout.SOUTH);
+        JPanel south = new JPanel(new BorderLayout(0, 12));
+        south.setOpaque(false);
+        south.add(row, BorderLayout.CENTER);
+        if (extraLabel != null && extra != null)
+        {
+            JButton button = new JButton(extraLabel + " (E)");
+            button.setFocusable(false);
+            button.setForeground(GOLD);
+            button.setBackground(new Color(0x2A211B));
+            button.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GOLD_DIM),
+                    BorderFactory.createEmptyBorder(6, 22, 6, 22)));
+            button.setFont(Fonts.ui(Font.BOLD, 15));
+            button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            button.addActionListener(e -> extra.run());
+            JPanel extraRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+            extraRow.setOpaque(false);
+            extraRow.add(button);
+            south.add(extraRow, BorderLayout.SOUTH);
+            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_E, 0), "extra");
+            root.getActionMap().put("extra", action(extra));
+        }
+        root.add(south, BorderLayout.SOUTH);
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close");
         root.getActionMap().put("close", action(this::dispose));
 
@@ -123,6 +150,14 @@ final class GameDialog extends JDialog
     {
         GameDialog dialog = new GameDialog(owner, title, html, choices);
         dialog.setVisible(true);       // 모달이라 닫힐 때까지 여기서 기다린다
+        return dialog.picked;
+    }
+
+    /* 선택지 아래에 버튼(예: 장비 확인)이 하나 더 있는 선택 창 */
+    static int choose(Frame owner, String title, String html, List<Choice> choices, String extraLabel, Runnable extra)
+    {
+        GameDialog dialog = new GameDialog(owner, title, html, choices, extraLabel, extra);
+        dialog.setVisible(true);
         return dialog.picked;
     }
 
