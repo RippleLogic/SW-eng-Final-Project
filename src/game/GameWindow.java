@@ -1132,10 +1132,13 @@ public class GameWindow extends JFrame
                 PartyMember p = (PartyMember) c;
                 g.drawString("체력   " + p.getHealthPoint() + " / " + p.getMaxHealth(), x, y);
                 y += 21;
-                g.drawString("방어도 " + p.getArmor() + " / " + p.getMaxArmor(), x, y);
+                g.drawString("방어도 " + p.getArmor() + " / " + p.getMaxArmor() + (p.getTempArmor() > 0 ? "  (+임시 " + p.getTempArmor() + ")" : ""), x, y);
                 y += 21;
-                g.drawString("마나   " + p.getMana() + " / " + p.getMaxMana(), x, y);
-                y += 21;
+                if (p.getMaxMana() > 0)       // 마나를 쓰지 않는 직업(버서커)은 마나를 보여 주지 않는다
+                {
+                    g.drawString("마나   " + p.getMana() + " / " + p.getMaxMana(), x, y);
+                    y += 21;
+                }
                 if (p.getExtraStat() != null)
                 {
                     g.drawString(p.getExtraStat(), x, y);

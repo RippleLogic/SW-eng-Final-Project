@@ -424,8 +424,6 @@ class ScenePanel extends JPanel
         Motion m = new Motion(actor, null, List.of(actor), new Color(0xB070FF), now);
         m.flight = TideFx.RISE_MS + TideFx.TRAVEL_MS - 300;      // 다음 행동은 파도가 다 지나간 뒤에
         motions.add(m);
-        Sound.play("magic");
-        Sound.play("quake", TideFx.RISE_MS);
         long middle = now;
         for (int i = 0; i < foes.size(); i++)
         {
@@ -437,7 +435,6 @@ class ScenePanel extends JPanel
             }
             hits.put(foe, at);
             fx.sparks(at, unitX(foe), chestY(foe), new Color(0xC890FF), 30, -50);
-            Sound.play("hit", at - now);
         }
         impactAt = Math.max(impactAt, middle);
         quake(middle, 9);
@@ -452,7 +449,6 @@ class ScenePanel extends JPanel
         skillColor = element.equals("holy") ? new Color(0xFFD35A) : element.equals("dark") ? new Color(0xB878FF)
             : element.equals("enemy") ? new Color(0xFF4A3A) : new Color(0xFF9A3C);
         skillSince = System.currentTimeMillis();
-        Sound.play(element.equals("holy") ? "holy" : "dark");
     }
 
     void skillDone()
@@ -1179,7 +1175,8 @@ class ScenePanel extends JPanel
             PartyMember p = (PartyMember) c;
             sb.append("<br>체력 ").append(p.getHealthPoint()).append("/").append(p.getMaxHealth())
               .append("<br>방어도 ").append(p.getArmor()).append("/").append(p.getMaxArmor())
-              .append("<br>마나 ").append(p.getMana()).append("/").append(p.getMaxMana())
+              .append(p.getTempArmor() > 0 ? " (+임시 " + p.getTempArmor() + ")" : "")
+              .append(p.getMaxMana() > 0 ? "<br>마나 " + p.getMana() + "/" + p.getMaxMana() : "")
               .append("<br>힘 ").append(p.getStrength()).append("  지능 ").append(p.getIntelligence())
               .append("  민첩 ").append(p.getAgility());
         }
@@ -1822,10 +1819,13 @@ class ScenePanel extends JPanel
             healthBar(g, c, bx, y, bw, p.getHealthPoint(), p.getMaxHealth(),
                     "체력 " + p.getHealthPoint() + "/" + p.getMaxHealth());
             y += 22;
-            bar(g, bx, y, bw, 18, p.getArmor(), p.getMaxArmor(), new Color(0x66757F), "방어 " + p.getArmor());
+            armorBar(g, bx, y, bw, 18, p.getArmor(), p.getMaxArmor(), p.getTempArmor());
             y += 20;
-            bar(g, bx, y, bw, 18, p.getMana(), p.getMaxMana(), new Color(0x2F62A0), "마나 " + p.getMana());
-            y += 21;
+            if (p.getMaxMana() > 0)      // 마나를 쓰지 않는 직업(버서커)은 마나 줄이 없다
+            {
+                bar(g, bx, y, bw, 18, p.getMana(), p.getMaxMana(), new Color(0x2F62A0), "마나 " + p.getMana());
+                y += 21;
+            }
             if (p.getExtraStat() != null)
             {
                 drawShadowed(g, p.getExtraStat(), x, y + 13, new Color(0xB98BF0));   // 직업 전용 자원(정신력)은 숫자로만
@@ -1879,6 +1879,30 @@ class ScenePanel extends JPanel
     {
         double frac = max <= 0 ? 0 : Math.max(0, Math.min(1, value / (double) max));
         bar(g, x, y, w, 20, value, max, new Color(0xB5322B), text, trail(c, frac, System.currentTimeMillis()));
+    }
+
+    /* 방어도 줄. 임시 방어도(피의 방벽, 사기 충전 등)는 방어도 뒤에 밝은 색으로 이어 붙여 보여 준다. 최대 방어도가 0이어도 보인다. */
+    private void armorBar(Graphics2D g, int x, int y, int w, int h, int armor, int maxArmor, int temp)
+    {
+        if (temp <= 0)
+        {
+            bar(g, x, y, w, h, armor, maxArmor, new Color(0x66757F), "방어 " + armor);
+            return;
+        }
+        int total = Math.max(1, Math.max(maxArmor, armor + temp));
+        g.setColor(new Color(0x0A0706));
+        g.fillRect(x, y, w, h);
+        int armorW = (int) ((w - 2) * Math.min(1.0, armor / (double) total));
+        int tempW = (int) ((w - 2) * Math.min(1.0, (armor + temp) / (double) total)) - armorW;
+        g.setPaint(new GradientPaint(0, y, new Color(0x66757F).brighter(), 0, y + h, new Color(0x66757F).darker()));
+        g.fillRect(x + 1, y + 1, armorW, h - 2);
+        g.setPaint(new GradientPaint(0, y, new Color(0x9ED8F5), 0, y + h, new Color(0x4C9BC4)));
+        g.fillRect(x + 1 + armorW, y + 1, tempW, h - 2);
+        g.setColor(new Color(0x4A3A2C));
+        g.drawRect(x, y, w, h);
+        g.setFont(NUM);
+        FontMetrics fm = g.getFontMetrics();
+        drawShadowed(g, "방어 " + armor + " (+" + temp + ")", x + w / 2, y + (h + fm.getAscent()) / 2 - 1, Color.WHITE);
     }
 
     private void bar(Graphics2D g, int x, int y, int w, int h, int value, int max, Color color, String text)
