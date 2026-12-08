@@ -297,6 +297,29 @@ final class BattleFx
         });
     }
 
+    /* 승리 보상: 위로 솟았다가 떨어지는 금화 */
+    void coins(long start, int x, int y, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            double vx = random.nextDouble() * 420 - 210;
+            double vy = -(220 + random.nextDouble() * 260);
+            double phase = random.nextDouble() * 6;
+            add(start + random.nextInt(250), 1300, (g, k) ->
+            {
+                g.setComposite(AlphaComposite.SrcOver.derive((float) Math.max(0, Math.min(1, 3 * (1 - k)))));
+                double px = x + vx * k;
+                double py = y + vy * k + 620 * k * k;
+                double w = 4 + 10 * Math.abs(Math.cos(phase + k * 11));     // 돌면서 납작해 보인다
+                g.setColor(new Color(0xF2C94C));
+                g.fill(new Ellipse2D.Double(px - w / 2, py - 8, w, 16));
+                g.setColor(new Color(0x8A6A1C));
+                g.setStroke(new BasicStroke(1.5f));
+                g.draw(new Ellipse2D.Double(px - w / 2, py - 8, w, 16));
+            });
+        }
+    }
+
     /* 방어도가 다 깎였을 때: 흩어지는 쇳조각 */
     void shatter(long start, int x, int y)
     {

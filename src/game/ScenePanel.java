@@ -147,6 +147,14 @@ class ScenePanel extends JPanel
     private boolean secondPhaseShown = false;
 
     private static final int FALL_MS = 900;
+    private static final int ENTER_MS = 600;     // 전투 시작: 양쪽에서 걸어 들어오기
+    private static final int RISE_MS = 750;      // 소환: 바닥에서 솟아오르기
+    private long enteredAt = 0;
+    private final Map<Combatant, Long> appeared = new HashMap<>();  // 나타난 시각 (처음부터 있던 유닛은 0)
+    private final Map<Combatant, double[]> trails = new HashMap<>();  // 체력 막대의 잔상 {남은 비율, 마지막으로 그린 시각}
+    private final BattleFx overlay = new BattleFx();               // 결과 문구 위에 그리는 효과
+    private String reward = null;
+    private long rewardSince = 0;
 
     ScenePanel()
     {
@@ -217,8 +225,14 @@ class ScenePanel extends JPanel
         fallen.clear();
         quakeSize = 0;
         secondPhaseShown = false;
+        overlay.clear();
+        reward = null;
+        appeared.clear();
+        trails.clear();
+        enteredAt = System.currentTimeMillis();
         for (Combatant c : allUnits())
         {
+            appeared.put(c, 0L);
             if (c.isDead())
             {
                 fallen.put(c, 0L);     // 처음부터 쓰러져 있으면 동작 없이 누워 있는다
@@ -281,9 +295,11 @@ class ScenePanel extends JPanel
     {
         long at = afterImpact();
         fx.sparks(at, unitX(c), chestY(c), new Color(0xC8201A), Math.min(24, 5 + amount / 3), 0);
+        Sound.play(amount >= 20 ? "heavy" : "hit", at - System.currentTimeMillis());
         if (armorBroken)
         {
             fx.shatter(at, unitX(c), chestY(c));
+            Sound.play("shatter", at - System.currentTimeMillis());
             floater(c, "방어 파괴", new Color(0xCFE0EE));
         }
         if (amount >= 20)
@@ -294,11 +310,13 @@ class ScenePanel extends JPanel
 
     void restored(Combatant c, boolean mana)
     {
+        Sound.play("heal", afterImpact() - System.currentTimeMillis());
         fx.restore(afterImpact(), unitX(c), footY(), heightOnScreen(c), mana ? new Color(0x6FB4FF) : new Color(0x7CEB8A));
     }
 
     void guarded(Combatant c)
     {
+        Sound.play("guard", afterImpact() - System.currentTimeMillis());
         fx.shield(afterImpact(), unitX(c), chestY(c));
     }
 
@@ -314,6 +332,11 @@ class ScenePanel extends JPanel
         Motion m = new Motion(actor, null, List.of(target), color, start);
         m.flight = flight;
         motions.add(m);
+        Sound.play(kind.equals("arrow") ? "arrow" : kind.equals("orb") ? "magic" : "potion", delay);
+        if (kind.equals("flask"))
+        {
+            Sound.play("glass", delay + flight);
+        }
         impactAt = Math.max(impactAt, start + flight);
         int front = unitX(target) > unitX(actor) ? 40 : -40;
         int x0 = unitX(actor) + (int) (front * scale());
@@ -336,6 +359,7 @@ class ScenePanel extends JPanel
     void burst(List<? extends Combatant> targets, String element)
     {
         long at = System.currentTimeMillis() + 150;
+        Sound.play(element.equals("holy") ? "holy" : element.equals("dark") ? "dark" : "slash", 150);
         for (Combatant c : targets)
         {
             if (element.equals("holy"))
@@ -371,8 +395,51 @@ class ScenePanel extends JPanel
             return;
         }
         int far = unitX(targets.get(targets.size() - 1));
+        Sound.play("quake", 120);
         fx.shockwave(System.currentTimeMillis() + 120, unitX(actor), far - 60, footY());
         quake(System.currentTimeMillis() + 400, 9);
+    }
+
+    /* 전투에서 이겨 얻은 것을 금화와 함께 보여 준다 */
+    void reward(String text)
+    {
+        long at = afterImpact() + 500;
+        reward = text;
+        rewardSince = at;
+        overlay.coins(at, getWidth() / 2, (int) (getHeight() * 0.82), 34);
+        Sound.play("coins", at - System.currentTimeMillis() + 500);
+    }
+
+    private void paintReward(Graphics2D g, int w, int h, long now)
+    {
+        overlay.paint(g, now);
+        if (reward == null || now < rewardSince)
+        {
+            return;
+        }
+        double k = ease((now - rewardSince) / 350.0);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.SrcOver.derive((float) k));
+        g2.setFont(TURN);
+        drawShadowed(g2, reward, w / 2, h / 2 + 70 - (int) (14 * k), GOLD);
+        g2.dispose();
+    }
+
+    /* 체력이 깎이면 깎인 만큼이 잠깐 밝게 남았다가 줄어든다. 돌려주는 값은 잔상까지의 비율. */
+    private double trail(Combatant c, double current, long now)
+    {
+        double[] t = trails.computeIfAbsent(c, k -> new double[] { current, now });
+        double passed = Math.min(100, now - t[1]) / 1000.0;
+        t[1] = now;
+        if (current >= t[0])
+        {
+            t[0] = current;
+        }
+        else if (now > impactAt + 280)       // 맞고 나서 잠깐 머문 뒤 줄어든다
+        {
+            t[0] = Math.max(current, t[0] - Math.max(0.25, (t[0] - current) * 3) * passed);
+        }
+        return t[0];
     }
 
     /* 보스가 두 번째 모습으로 일어서는 순간 */
@@ -484,6 +551,7 @@ class ScenePanel extends JPanel
         this.banner = text;
         this.bannerColor = color;
         this.bannerSince = System.currentTimeMillis();
+        Sound.play(text.startsWith("전") ? "lose" : "win", 250);
     }
 
     /* 유닛 머리 위에 숫자를 띄운다 */
@@ -517,6 +585,7 @@ class ScenePanel extends JPanel
         long start = System.currentTimeMillis() + delay;
         motions.add(new Motion(actor, target, List.of(target), new Color(0xFFE6B8), start));
         impactAt = Math.max(impactAt, start + IMPACT_MS);
+        Sound.play("slash", delay + IMPACT_MS - 60);
     }
 
     /* actor가 제자리에서 기술을 쓴다. targets에 파문이 퍼지고, 비어 있으면 actor 자신에게 퍼진다. */
@@ -542,6 +611,7 @@ class ScenePanel extends JPanel
         this.callout = text;
         this.calloutColor = color;
         this.calloutSince = System.currentTimeMillis();
+        Sound.play("horn");
     }
 
     /* 방금 일어난 행동을 화면 위쪽에 잠시 알린다 */
@@ -731,6 +801,7 @@ class ScenePanel extends JPanel
         }
         paintCallout(g, w, h, now);
         paintBanner(g, w, h, now);
+        paintReward(g, w, h, now);
         g.dispose();
     }
 
@@ -870,6 +941,7 @@ class ScenePanel extends JPanel
             {
                 at = Math.max(now, impactAt);
                 fallen.put(c, at);
+                Sound.play("death", at - now);
                 fx.sparks(at, unitX(c), chestY(c), new Color(0x9A8E86), 26, -70);
                 quake(at, 7);
             }
@@ -892,6 +964,16 @@ class ScenePanel extends JPanel
             x += (int) ((ally ? 14 : -14) * s);   // 행동하는 쪽이 한 걸음 앞으로
         }
         double[] move = motionOffset(c, now);
+        if (!appeared.containsKey(c))
+        {
+            appeared.put(c, now);       // 전투 중에 소환된 적
+            Sound.play("dark");
+            fx.dark(now, x, gy, (int) (Figures.heightOf(c) * s));
+            fx.sparks(now + 150, x, gy - 10, new Color(0xB07CE8), 24, -80);
+        }
+        double rise = appeared.get(c) == 0 ? 1 : ease((now - appeared.get(c)) / (double) RISE_MS);
+        double enter = appeared.get(c) == 0 ? ease((now - enteredAt) / (double) ENTER_MS) : 1;
+        move[0] += (ally ? -1 : 1) * 260 * s * (1 - enter);
         int drawX = x + (int) move[0];               // 그림만 달려든다. 이름표와 막대는 제자리에 둔다
 
         // 그림자
@@ -936,7 +1018,11 @@ class ScenePanel extends JPanel
         Graphics2D f = (Graphics2D) g.create();
         long since = now - hits.getOrDefault(c, 0L);
         double shake = since >= 0 && since < 350 ? Math.sin(since * 0.09) * 7 * (1 - since / 350.0) : 0;
-        f.translate(drawX + shake, gy + move[1]);
+        if (rise < 1)
+        {
+            f.clipRect(0, 0, getWidth(), gy + 8);      // 바닥 아래는 가린다
+        }
+        f.translate(drawX + shake, gy + move[1] + (1 - rise) * Figures.heightOf(c) * s);
         float breath = 1 + 0.012f * (float) Math.sin(now / 420.0 + x);
         f.scale((ally ? 1 : -1) * s, s * breath);
         if (dead)
@@ -945,6 +1031,10 @@ class ScenePanel extends JPanel
             f.rotate(Math.PI / 2 * fall);
             boolean blink = falling < 300 && falling / 60 % 2 == 1;
             f.setComposite(AlphaComposite.SrcOver.derive(blink ? 0.15f : (float) (1 - 0.65 * fall)));
+        }
+        else if (enter < 1)
+        {
+            f.setComposite(AlphaComposite.SrcOver.derive((float) enter));
         }
         else if (cur != null && ally && c != cur)
         {
@@ -1114,7 +1204,7 @@ class ScenePanel extends JPanel
         if (ally)
         {
             PartyMember p = (PartyMember) c;
-            bar(g, bx, y, bw, 20, p.getHealthPoint(), p.getMaxHealth(), new Color(0xB5322B),
+            healthBar(g, c, bx, y, bw, p.getHealthPoint(), p.getMaxHealth(),
                     "체력 " + p.getHealthPoint() + "/" + p.getMaxHealth());
             y += 22;
             bar(g, bx, y, bw, 18, p.getArmor(), p.getMaxArmor(), new Color(0x66757F), "방어 " + p.getArmor());
@@ -1130,7 +1220,7 @@ class ScenePanel extends JPanel
         else
         {
             Monster m = (Monster) c;
-            bar(g, bx, y, bw, 20, m.getHealth(), m.getMaxHealth(), new Color(0xB5322B),
+            healthBar(g, c, bx, y, bw, m.getHealth(), m.getMaxHealth(),
                     "체력 " + m.getHealth() + "/" + m.getMaxHealth());
             y += 22;
             bar(g, bx, y, bw, 18, m.getArmor(), m.getMaxArmor(), new Color(0x66757F), "방어 " + m.getArmor());
@@ -1206,11 +1296,27 @@ class ScenePanel extends JPanel
         }
     }
 
+    private void healthBar(Graphics2D g, Combatant c, int x, int y, int w, int value, int max, String text)
+    {
+        double frac = max <= 0 ? 0 : Math.max(0, Math.min(1, value / (double) max));
+        bar(g, x, y, w, 20, value, max, new Color(0xB5322B), text, trail(c, frac, System.currentTimeMillis()));
+    }
+
     private void bar(Graphics2D g, int x, int y, int w, int h, int value, int max, Color color, String text)
+    {
+        bar(g, x, y, w, h, value, max, color, text, 0);
+    }
+
+    private void bar(Graphics2D g, int x, int y, int w, int h, int value, int max, Color color, String text, double trail)
     {
         g.setColor(new Color(0x0A0706));
         g.fillRect(x, y, w, h);
         double frac = max <= 0 ? 0 : Math.max(0, Math.min(1, value / (double) max));
+        if (trail > frac)
+        {
+            g.setColor(new Color(0xF4DFC0));
+            g.fillRect(x + 1, y + 1, (int) ((w - 2) * trail), h - 2);
+        }
         g.setPaint(new GradientPaint(0, y, color.brighter(), 0, y + h, color.darker()));
         g.fillRect(x + 1, y + 1, (int) ((w - 2) * frac), h - 2);
         g.setColor(new Color(0x4A3A2C));

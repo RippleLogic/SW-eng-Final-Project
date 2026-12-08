@@ -67,7 +67,8 @@ public class GameWindow extends JFrame
     private final JPanel screens = new JPanel(cards);
     private final TitlePanel title = new TitlePanel(this::newGame, this::showHelp, () -> System.exit(0));
     private final ScenePanel scene = new ScenePanel();
-    private final EndPanel end = new EndPanel(this::newGame, () -> cards.show(screens, "title"));
+    private final Fader fader = new Fader();
+    private final EndPanel end = new EndPanel(this::newGame, () -> showScreen("title"));
     private final JPanel skillBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 12));
     private final PortraitPanel portrait = new PortraitPanel();
     private final BattleLog logArea = new BattleLog();
@@ -122,6 +123,17 @@ public class GameWindow extends JFrame
         });
         JPanel buttonsTop = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         buttonsTop.setOpaque(false);
+        JButton sound = new JButton("소리 켬");
+        sound.setFocusable(false);
+        sound.setForeground(GOLD);
+        sound.setBackground(new Color(0x2A211B));
+        sound.setBorder(BorderFactory.createLineBorder(GOLD_DIM));
+        sound.addActionListener(e ->
+        {
+            Sound.setMuted(!Sound.isMuted());
+            sound.setText(Sound.isMuted() ? "소리 끔" : "소리 켬");
+        });
+        buttonsTop.add(sound);
         buttonsTop.add(mapButton);
         buttonsTop.add(restart);
         JPanel top = new JPanel(new BorderLayout());
@@ -159,6 +171,7 @@ public class GameWindow extends JFrame
         screens.add(battleScreen, "battle");
         screens.add(end, "end");
         add(screens, BorderLayout.CENTER);
+        setGlassPane(fader);
         setSize(1240, 830);
         setMinimumSize(new Dimension(1200, 740));
         setLocationRelativeTo(null);
@@ -174,6 +187,13 @@ public class GameWindow extends JFrame
         scene.setCancelListener(this::cancelTargeting);
         installKeys();
         animTimer.start();
+    }
+
+    /* 화면을 바꾸면서 어두운 상태에서 밝아지게 한다 */
+    private void showScreen(String name)
+    {
+        cards.show(screens, name);
+        fader.start();
     }
 
     private void installKeys()
@@ -232,11 +252,19 @@ public class GameWindow extends JFrame
             + "<font color='#8A8070'>아이콘: game-icons.net (Lorc, Delapouite, Skoll, sbed), CC BY 3.0</font>"
             + "</div>";
 
+    private static final String STORY = "<div style='width:520px; text-align:center'><br>"
+            + "왕이 영생을 얻으려 금지된 피의 의식을 치렀다.<br>"
+            + "그날 이후 왕성은 핏빛으로 물들었고, 백성들은 괴물이 되었다.<br><br>"
+            + "교단의 성기사, 떠돌이 사냥꾼, 그리고 어둠에 몸을 판 자들.<br>"
+            + "서로 믿지 않는 세 사람이 <font color='#E0503F'><b>피의 군주</b></font>를 끝내기 위해<br>"
+            + "무너진 성벽 앞에 선다.<br><br></div>";
+
     /* 새 게임: 함께할 아군 3명을 고르고, 지도에서 길을 고르면 시작한다. 파티 선택을 취소하면 아무것도 바뀌지 않는다.
        성기사가 지킬 아군은 게임 시작이 아니라 매 전투가 시작될 때 고른다 (startStage) */
     private void newGame()
     {
         cancelTargeting();
+        GameDialog.inform(this, "프롤로그", STORY);
         List<PartyMember> party = PartySelectDialog.show(this);
         if (party != null)
         {
@@ -251,7 +279,7 @@ public class GameWindow extends JFrame
         logArea.setText("");
         run = new Run(new ArrayList<>(party));
         updateGold();
-        cards.show(screens, "battle");
+        showScreen("battle");
         chooseNext();
     }
 
@@ -325,6 +353,7 @@ public class GameWindow extends JFrame
             appendLog("피로도 " + fatigue + ": 아군이 주는 피해 -" + cut + "%");
         }
         chooseGuard();
+        fader.start();
         session = run.startStage(node, this::appendLog);
         scene.setSession(session);
         scene.setLevel(node.getLevel());
@@ -645,6 +674,10 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
         {
             appendLog("골드 +" + loot.gold + (loot.equipment != null ? ",  장비 획득: " + loot.equipment.getName() : ""));
             updateGold();
+            if (run.getState() != Run.State.GAME_OVER)
+            {
+                scene.reward("골드 +" + loot.gold + (loot.equipment != null ? "   " + loot.equipment.getName() + " 획득" : ""));
+            }
         }
         refreshHud();
     }
@@ -659,7 +692,7 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
             {
                 StageMap.Node last = run.getCurrent();
                 end.show(cleared, run.getParty(), last == null ? "-" : last.getLabel(), run.getGold(), run.getInventory().size());
-                cards.show(screens, "end");
+                showScreen("end");
             }
         });
         timer.setRepeats(false);
@@ -877,6 +910,7 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
         {
             if (enabled)
             {
+                Sound.play("click");
                 action.run();
             }
         }
