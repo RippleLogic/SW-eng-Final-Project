@@ -16,8 +16,8 @@ import java.util.Random;
      구간마다 1~MAX_EVENTS개를 이벤트로 바꾸고, 놓을 수 있는 칸이 없으면 그 아래 층에서 찾는다(1층은 제외).
      이벤트 칸도 한 층이라 어느 길로 가든 보스까지 지나는 칸은 14칸이다. 이벤트 칸을 모두 피해 1층에서 보스까지 가는 길이
      반드시 하나는 남게 한다. 그래서 전투만 하며 갈지, 이벤트 칸에 들를지 고를 수 있다.
-   - 정예 스테이지는 구간마다 1개 이상 MAX_ELITES[구간]개 이하이고(제안서 4-4: 1~4층 1, 6~9층 1~2, 11~14층 1~3),
-     한 층에 하나까지다. 위에서 내려오는 갈림길마다 정예가 아닌 쪽이 하나는 남게 놓는다.
+   - 정예 스테이지는 구간마다 MIN_ELITES[구간]개 이상 MAX_ELITES[구간]개 이하이고(1~4층 1~2, 6~9층 2~3, 11~14층 3~4),
+     올라갈수록 많아진다. 한 층에 하나까지다. 위에서 내려오는 갈림길마다 정예가 아닌 쪽이 하나는 남게 놓는다.
    지도는 한 번 만들면 바뀌지 않는다. 화면은 getLevels(), Node.getColumn(), Node.getNext()로 그리면 된다. */
 public final class StageMap
 {
@@ -82,7 +82,8 @@ public final class StageMap
 
     public static final int LAST_LEVEL = 15;
     public static final int COLUMNS = 7;
-    static final int[] MAX_ELITES = { 1, 2, 3 };      // 보스 구간별 정예 스테이지 수의 최대
+    static final int[] MIN_ELITES = { 1, 2, 3 };      // 보스 구간별 정예 스테이지 수의 최소
+    static final int[] MAX_ELITES = { 2, 3, 4 };      // 보스 구간별 정예 스테이지 수의 최대 (한 층에 하나라서 구간은 4층이 최대)
     static final int MAX_EVENTS = 2;                  // 구간마다 이벤트 칸 수의 최대 (최소는 1)
     static final int MAX_BRANCHES = 3;                // 위층으로 가는 가지 수의 최대 (격자 규칙과 보스 뒤 갈림길 수가 모두 이 안이다)
     private static final int SEGMENT_ROWS = 4;        // 보스 사이의 층 수
@@ -101,7 +102,34 @@ public final class StageMap
         return level % 5 == 0;
     }
 
+    /* 구간마다 정예 스테이지가 MIN_ELITES개 이상 놓일 때까지 다시 만든다 (길 모양에 따라 모자랄 때가 있다) */
     public static StageMap generate(Random random)
+    {
+        StageMap map = build(random);
+        for (int attempt = 0; attempt < 60 && !hasMinElites(map); attempt++)
+        {
+            map = build(random);
+        }
+        return map;
+    }
+
+    private static boolean hasMinElites(StageMap map)
+    {
+        int[] count = new int[3];
+        for (List<Node> row : map.levels)
+        {
+            for (Node n : row)
+            {
+                if (n.kind == Kind.ELITE)
+                {
+                    count[(n.level - 1) / 5]++;
+                }
+            }
+        }
+        return count[0] >= MIN_ELITES[0] && count[1] >= MIN_ELITES[1] && count[2] >= MIN_ELITES[2];
+    }
+
+    private static StageMap build(Random random)
     {
         List<List<Node>> levels = new ArrayList<>();
         List<List<List<Node>>> segments = new ArrayList<>();
@@ -127,7 +155,7 @@ public final class StageMap
         }
         for (int i = 0; i < segments.size(); i++)
         {
-            placeElites(levels, segments.get(i), MAX_ELITES[i], random);
+            placeElites(levels, segments.get(i), MIN_ELITES[i], MAX_ELITES[i], random);
         }
         for (int i = 0; i < segments.size(); i++)
         {
@@ -243,16 +271,35 @@ public final class StageMap
         return false;
     }
 
-    /* 구간에서 1~max개의 층을 뽑아 층마다 스테이지 하나를 정예로 바꾼다.
+    /* 구간에서 min~max개의 층을 뽑아 층마다 스테이지 하나를 정예로 바꾼다.
        정예가 될 스테이지는 아래에서 이어지는 모든 갈림길에 다른 가지가 있어야 한다. 그래야 일반을 고를 수 있다. */
-    private static void placeElites(List<List<Node>> levels, List<List<Node>> segment, int max, Random random)
+    private static void placeElites(List<List<Node>> levels, List<List<Node>> segment, int min, int max, Random random)
     {
+        int want = min + random.nextInt(max - min + 1);
+        // 층을 뽑는 순서에 따라 모자랄 수 있어서, 원하는 수가 될 때까지 다시 뽑는다
+        for (int attempt = 0; attempt < 40; attempt++)
+        {
+            List<Node> placed = tryPlaceElites(levels, segment, want, random);
+            if (placed.size() >= want)
+            {
+                return;
+            }
+            for (Node n : placed)
+            {
+                n.kind = Kind.NORMAL;
+            }
+        }
+        tryPlaceElites(levels, segment, want, random);     // 끝내 안 되면 놓을 수 있는 만큼만 놓는다
+    }
+
+    private static List<Node> tryPlaceElites(List<List<Node>> levels, List<List<Node>> segment, int want, Random random)
+    {
+        List<Node> placed = new ArrayList<>();
         List<List<Node>> rows = new ArrayList<>(segment);
         Collections.shuffle(rows, random);
-        int want = 1 + random.nextInt(max);
         for (List<Node> row : rows)
         {
-            if (want == 0)
+            if (placed.size() == want)
             {
                 break;
             }
@@ -266,10 +313,12 @@ public final class StageMap
             }
             if (!options.isEmpty())
             {
-                options.get(random.nextInt(options.size())).kind = Kind.ELITE;
-                want--;
+                Node pick = options.get(random.nextInt(options.size()));
+                pick.kind = Kind.ELITE;
+                placed.add(pick);
             }
         }
+        return placed;
     }
 
     /* 구간의 아래쪽(보스 바로 아래 층부터)에서 1~MAX_EVENTS개의 일반 스테이지를 이벤트로 바꾼다.

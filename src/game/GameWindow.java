@@ -359,7 +359,16 @@ public class GameWindow extends JFrame
         int pick = -1;
         while (pick < 0)
         {
-            pick = GameDialog.choose(this, who + " 보상", "<center>" + who + " 몬스터를 쓰러뜨렸습니다.<br>장비 하나를 고르세요. 고르지 않은 장비는 사라집니다.</center>", choices);
+            pick = GameDialog.choose(this, who + " 보상", "<center>" + who + " 몬스터를 쓰러뜨렸습니다.<br>장비 하나를 고르세요. 고르지 않은 장비는 사라집니다.<br>"
+                    + "지금 낀 장비는 아래 버튼으로 확인하고 바꿀 수 있습니다.</center>", choices, "장비 확인", () ->
+            {
+                EquipmentDialog.show(this, run);
+                if (session != null)
+                {
+                    refreshHud();
+                }
+                updateGold();
+            });
         }
         run.pickLoot(options.get(pick));
         appendLog(who + " 보상: " + options.get(pick).getName());
