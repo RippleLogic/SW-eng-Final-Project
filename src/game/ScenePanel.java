@@ -118,9 +118,17 @@ class ScenePanel extends JPanel
             this.start = start;
         }
 
+        boolean skill = false;  // 기술이면 크게 보여 주고, 기본 공격은 짧게 끝낸다
+
+        /* 근접 공격에서 돌아오기 시작하는 시각 */
+        int back()
+        {
+            return skill ? RETURN_MS : IMPACT_MS + 170;
+        }
+
         int length()
         {
-            return target != null ? LUNGE_MS : Math.max(CAST_MS, flight + 650);
+            return target != null ? back() + (LUNGE_MS - RETURN_MS) : Math.max(CAST_MS, flight + 650);
         }
 
         int impact()
@@ -178,6 +186,15 @@ class ScenePanel extends JPanel
 
     private final Map<Combatant, Long> trapSet = new HashMap<>();     // 덫이 놓인 시각
     private final Map<Combatant, Long> trapShut = new HashMap<>();    // 덫이 발동한 시각
+
+    private final TideFx tide = new TideFx();
+
+    private boolean skillMode = false;           // 지금 만드는 동작이 기술인가
+    private Combatant skillUser = null;
+    private String skillName = null;
+    private Color skillColor = GOLD;
+    private long skillSince = 0;
+    private double heavy = 0;                    // 지금 카메라가 기술을 잡고 있으면 1
 
     ScenePanel()
     {
@@ -260,6 +277,10 @@ class ScenePanel extends JPanel
         sickened.clear();
         trapSet.clear();
         trapShut.clear();
+        tide.clear();
+        skillMode = false;
+        skillName = null;
+        skillUser = null;
         zoom = 0;
         enteredAt = System.currentTimeMillis();
         for (Combatant c : allUnits())
@@ -376,6 +397,138 @@ class ScenePanel extends JPanel
         }
         int drop = snapping ? 0 : (int) (40 * (1 - ease(age / 280.0)));      // 놓일 때 위에서 툭 떨어진다
         GroundFx.trap(g2, x, gy - drop - (int) (6 * scale()), scale() * 1.2f, shut, front, now);
+        g2.dispose();
+    }
+
+    /* 순환의 파도: actor의 자리에서 일어난 파도가 맨 뒤의 적까지 밀려간다. 닿는 순간마다 맞는다 */
+    void tide(Combatant actor)
+    {
+        if (actor == null)
+        {
+            return;
+        }
+        motions.clear();
+        long now = System.currentTimeMillis();
+        List<Monster> foes = new ArrayList<>();
+        int far = getWidth() / 2;
+        for (Monster m : session.getMonsters())
+        {
+            // 이 스킬로 방금 쓰러진 적도 파도를 맞고 쓰러져야 하므로 화면에서 아직 서 있는 적을 모두 센다
+            if (!fallen.containsKey(m))
+            {
+                foes.add(m);
+                far = Math.max(far, unitX(m));
+            }
+        }
+        tide.begin(now, unitX(actor), far + (int) (60 * scale()), groundY(), scale());
+        Motion m = new Motion(actor, null, List.of(actor), new Color(0xB070FF), now);
+        m.flight = TideFx.RISE_MS + TideFx.TRAVEL_MS - 300;      // 다음 행동은 파도가 다 지나간 뒤에
+        motions.add(m);
+        Sound.play("magic");
+        Sound.play("quake", TideFx.RISE_MS);
+        long middle = now;
+        for (int i = 0; i < foes.size(); i++)
+        {
+            Monster foe = foes.get(i);
+            long at = tide.arrival(unitX(foe));
+            if (i == foes.size() / 2)
+            {
+                middle = at;
+            }
+            hits.put(foe, at);
+            fx.sparks(at, unitX(foe), chestY(foe), new Color(0xC890FF), 30, -50);
+            Sound.play("hit", at - now);
+        }
+        impactAt = Math.max(impactAt, middle);
+        quake(middle, 9);
+    }
+
+    /* 기술을 쓰기 시작한다. 이름표를 띄우고 몸에 기를 모은다. skillDone()까지 만드는 동작은 기술로 보여 준다 */
+    void skill(Combatant actor, String name, String element)
+    {
+        skillMode = true;
+        skillUser = actor;
+        skillName = name;
+        skillColor = element.equals("holy") ? new Color(0xFFD35A) : element.equals("dark") ? new Color(0xB878FF)
+            : element.equals("enemy") ? new Color(0xFF4A3A) : new Color(0xFF9A3C);
+        skillSince = System.currentTimeMillis();
+        Sound.play(element.equals("holy") ? "holy" : "dark");
+    }
+
+    void skillDone()
+    {
+        skillMode = false;
+    }
+
+    /* 기를 모으는 고리와 빨려 드는 빛. 유닛 뒤에 그린다 */
+    private void paintCharge(Graphics2D g, Combatant c, int x, int gy, long now)
+    {
+        long age = now - skillSince;
+        if (c != skillUser || skillName == null || age < 0 || age > 900)
+        {
+            return;
+        }
+        float s = scale();
+        double a = Math.min(1, age / 120.0) * (1 - ease((age - 600) / 300.0));
+        int h = heightOnScreen(c);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.translate(x, gy);
+        float r = (float) (h * 0.8);
+        g2.setPaint(new RadialGradientPaint(0, -h * 0.45f, r, new float[] { 0f, 1f }, new Color[] {
+            new Color(skillColor.getRed(), skillColor.getGreen(), skillColor.getBlue(), (int) (190 * a)),
+            new Color(skillColor.getRed(), skillColor.getGreen(), skillColor.getBlue(), 0) }));
+        g2.fill(new Ellipse2D.Float(-r, -h * 0.45f - r, r * 2, r * 2));
+        g2.setStroke(new BasicStroke(3.5f * s, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int i = 0; i < 3; i++)
+        {
+            double k = (age / 420.0 + i / 3.0) % 1;
+            double rx = (30 + 70 * (1 - k)) * s;
+            g2.setColor(new Color(skillColor.getRed(), skillColor.getGreen(), skillColor.getBlue(), (int) (255 * a * k)));
+            g2.draw(new Ellipse2D.Double(-rx, -rx * 0.28 - k * h * 0.25, rx * 2, rx * 0.56));
+        }
+        for (int i = 0; i < 22; i++)
+        {
+            double k = (age / 500.0 + i * 0.137) % 1;
+            double angle = i * 2.39;
+            double d = (110 * (1 - k) + 12) * s;
+            double px = Math.cos(angle) * d;
+            double py = -h * 0.5 + Math.sin(angle) * d;
+            g2.setColor(new Color(255, 250, 235, (int) (230 * a * k)));
+            g2.drawLine((int) px, (int) py, (int) (px + Math.cos(angle) * 14 * s * (1 - k)), (int) (py + Math.sin(angle) * 14 * s * (1 - k)));
+        }
+        g2.dispose();
+    }
+
+    /* 화면 위쪽의 기술 이름표 */
+    private void paintSkillName(Graphics2D g, int w, int h, long now)
+    {
+        long age = now - skillSince;
+        if (skillName == null || age < 0 || age > 1600)
+        {
+            return;
+        }
+        double open = ease(age / 180.0);
+        float alpha = age < 1250 ? 1f : Math.max(0f, 1f - (age - 1250) / 350f);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.SrcOver.derive(alpha));
+        g2.setFont(Fonts.title(34));
+        int text = g2.getFontMetrics().stringWidth(skillName);
+        boolean icon = !(skillUser instanceof Monster);
+        int half = (int) ((text / 2 + 90) * (0.5 + 0.5 * open));
+        int y = 138;
+        g2.translate(w / 2, y);
+        fadedBar(g2, half, -28, 56, new Color(8, 5, 6, 225));
+        fadedBar(g2, half, -28, 2, skillColor);
+        fadedBar(g2, half, 26, 2, skillColor);
+        int left = -text / 2 + (icon ? 22 : 0);
+        if (icon)
+        {
+            SkillIcons.draw(g2, skillName, left - 48, -19, 38, skillColor);
+        }
+        g2.setColor(Color.BLACK);
+        g2.drawString(skillName, left + 2, 14);
+        g2.setPaint(new GradientPaint(0, -18, new Color(0xFFF8E8), 0, 16, skillColor));
+        g2.drawString(skillName, left, 12);
         g2.dispose();
     }
 
@@ -523,6 +676,7 @@ class ScenePanel extends JPanel
         long start = System.currentTimeMillis() + delay;
         Motion m = new Motion(actor, null, List.of(target), color, start);
         m.flight = DRAW_MS + flight;
+        m.skill = skillMode;
         motions.add(m);
         impactAt = Math.max(impactAt, start + m.flight);
         weapon(actor, target, start + m.flight);
@@ -546,8 +700,13 @@ class ScenePanel extends JPanel
 
     private void weapon(Combatant actor, Combatant target, long at)
     {
-        weapons.add(WeaponFx.of(actor), at, unitX(target), groundY(), heightOnScreen(target),
-                unitX(target) > unitX(actor) ? 1 : -1, scale());
+        weapons.add(skillMode ? WeaponFx.of(actor) : WeaponFx.Kind.HIT, at, unitX(target), groundY(), heightOnScreen(target),
+                unitX(target) > unitX(actor) ? 1 : -1, skillMode ? scale() * 1.4f : scale() * 0.85f);
+        if (skillMode)
+        {
+            fx.sparks(at, unitX(target), chestY(target), skillColor, 36, -30);
+            quake(at, 12);
+        }
     }
 
     /* 게임을 새로 시작할 때: 지난 전투를 지우고 level층 배경만 남긴다 */
@@ -594,7 +753,8 @@ class ScenePanel extends JPanel
                     right = Math.max(hit, stand);
                 }
                 zoomX = (left + right) / 2.0;
-                zoomMax = Math.max(1.12, Math.min(1.65, getWidth() / (right - left + 300.0 * scale())));
+                zoomMax = Math.max(1.12, Math.min(m.skill ? 1.65 : 1.22, getWidth() / (right - left + 300.0 * scale())));
+                heavy = m.skill ? 1 : 0;
                 List<Combatant> in = new ArrayList<>(m.rings);
                 in.add(m.actor);
                 cast = in;
@@ -876,7 +1036,9 @@ class ScenePanel extends JPanel
             motions.clear();
         }
         long start = System.currentTimeMillis() + delay;
-        motions.add(new Motion(actor, target, List.of(target), new Color(0xFFE6B8), start));
+        Motion swung = new Motion(actor, target, List.of(target), new Color(0xFFE6B8), start);
+        swung.skill = skillMode;
+        motions.add(swung);
         impactAt = Math.max(impactAt, start + IMPACT_MS);
         weapon(actor, target, start + IMPACT_MS);
     }
@@ -1076,7 +1238,7 @@ class ScenePanel extends JPanel
                 g.scale(k, k);
                 g.translate(-cx, -groundY());
                 g.drawImage(backdrop, 0, 0, w, h, null);
-                g.setColor(new Color(0, 0, 0, (int) (150 * zoom)));
+                g.setColor(new Color(0, 0, 0, (int) ((70 + 95 * heavy) * zoom)));
                 g.fillRect(-w, -h, w * 3, h * 3);
             }
             tipAreas.clear();
@@ -1106,6 +1268,7 @@ class ScenePanel extends JPanel
             }
             paintMotionRings(g, now);
             paintFields(g, now, true);
+            tide.paint(g, now);
             paintPotions(g, now);
             fx.paint(g, now);
             weapons.paint(g, now);
@@ -1122,14 +1285,15 @@ class ScenePanel extends JPanel
         if (zoom > 0 && session != null)
         {
             g.setColor(Color.BLACK);                      // 위아래를 가려 영화처럼
-            g.fillRect(0, 0, w, (int) (44 * zoom));
-            g.fillRect(0, h - (int) (44 * zoom), w, (int) (44 * zoom) + 1);
+            g.fillRect(0, 0, w, (int) (44 * zoom * heavy));
+            g.fillRect(0, h - (int) (44 * zoom * heavy), w, (int) (44 * zoom * heavy) + 1);
         }
         paintVignette(g, w, h);
         if (session != null)
         {
             paintHeader(g, w, now);
         }
+        paintSkillName(g, w, h, now);
         paintCallout(g, w, h, now);
         paintBanner(g, w, h, now);
         paintReward(g, w, h, now);
@@ -1359,6 +1523,8 @@ class ScenePanel extends JPanel
             paintTrap(g, c, x, gy, false, now);
         }
 
+        paintCharge(g, c, drawX, gy, now);
+
         // 그림
         Graphics2D f = (Graphics2D) g.create();
         long since = now - hits.getOrDefault(c, 0L);
@@ -1448,7 +1614,7 @@ class ScenePanel extends JPanel
         for (Motion m : motions)
         {
             long t = now - m.start;
-            if (m.actor != c || m.target == null || t < SWING_MS || t > IMPACT_MS + 260)
+            if (m.actor != c || m.target == null || !m.skill || t < SWING_MS || t > IMPACT_MS + 260)
             {
                 continue;
             }
@@ -1495,7 +1661,7 @@ class ScenePanel extends JPanel
     }
 
     /* 휘두르기의 진행 0~1. 처음 100ms에 대부분 지나가고 나머지는 천천히 흘러서 슬로 모션처럼 보인다 */
-    private static double swing(long t)
+    private static double swing(long t, int until)
     {
         if (t < SWING_MS)
         {
@@ -1505,7 +1671,7 @@ class ScenePanel extends JPanel
         {
             return 0.7 * ease((t - SWING_MS) / (double) (IMPACT_MS - SWING_MS));
         }
-        return 0.7 + 0.3 * Math.min(1, (t - IMPACT_MS) / (double) (RETURN_MS - IMPACT_MS));
+        return 0.7 + 0.3 * Math.min(1, (t - IMPACT_MS) / (double) (until - IMPACT_MS));
     }
 
     /* 동작 중인 유닛의 자세 {가로 이동, 세로 이동, 기울기(라디안)} */
@@ -1548,8 +1714,8 @@ class ScenePanel extends JPanel
             boolean thrust = c instanceof LightKnight;                // 창은 휘두르지 않고 찌른다
             double stand = gap - dir * (thrust ? 175 : 135) * s;      // 무기가 닿는 거리에 선다
             double windup = ease((t - APPROACH_MS) / (double) (SWING_MS - APPROACH_MS));
-            double cut = swing(t);
-            double back = ease((t - RETURN_MS) / (double) (LUNGE_MS - RETURN_MS));
+            double cut = swing(t, m.back());
+            double back = ease((t - m.back()) / (double) (m.length() - m.back()));
             double near = ease(t / (double) APPROACH_MS);
             double x = stand * near;
             double angle;

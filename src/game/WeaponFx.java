@@ -19,7 +19,7 @@ final class WeaponFx
         HAMMER,     // 성기사의 망치
         LIGHT,      // 수호자의 등불
         SPEAR,      // 발키리의 창
-        AXE,        // 버서커의 도끼, 처형관
+        AXE,        // 버서커의 도끼, 집행관
         SPLASH,     // 다락방 의사의 물약
         ARROW,      // 추격자의 활, 석궁
         ANCHOR,     // 심연체의 닻
@@ -28,7 +28,8 @@ final class WeaponFx
         SLASH,      // 칼
         CRUSH,      // 둔기와 방패, 충차
         BELL,       // 종소리
-        BLOOD       // 피의 군주, 수혈사제, 거머리
+        BLOOD,      // 피의 군주, 수혈관, 거머리
+        HIT         // 기본 공격: 짧고 작은 타격
     }
 
     private static final int LENGTH = 1000;
@@ -189,7 +190,11 @@ final class WeaponFx
             {
                 Graphics2D g = (Graphics2D) g0.create();
                 g.translate(k.x, k.ground - k.height * 0.5);      // 대상의 가슴이 (0,0)
-                draw(g, k, slowed(now - k.start));
+                double t = k.kind == Kind.HIT ? (now - k.start) / 320.0 : slowed(now - k.start);
+                if (t < 1)
+                {
+                    draw(g, k, t);
+                }
                 g.dispose();
             }
         }
@@ -389,6 +394,19 @@ final class WeaponFx
                         double r = (16 + 100 * u) * s;
                         bright(g, new Ellipse2D.Double(-r, -r, r * 2, r * 2), 0xD04838, 6 * s * (1 - u), 1 - u);
                     }
+                }
+                break;
+            }
+            case HIT:
+            {
+                glow(g, 34 * s, 0xFFFFFF, fade * 0.8);
+                for (int i = 0; i < 6; i++)
+                {
+                    double an = i * Math.PI / 3 + 0.4;
+                    double in = (8 + 24 * t) * s;
+                    double out = (24 + 30 * t) * s;
+                    bright(g, new Line2D.Double(in * Math.cos(an), in * Math.sin(an), out * Math.cos(an), out * Math.sin(an)),
+                            0xF0E0C0, 5 * s * fade, fade);
                 }
                 break;
             }

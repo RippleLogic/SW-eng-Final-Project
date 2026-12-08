@@ -11,11 +11,11 @@ public class EliteMob extends Monster
     {
         LEECH_HOST("거머리 숙주", true, 90, 10, 8),            // 거머리 수만큼 연속 공격, 맞을수록 거머리가 떨어진다
         BANNER_BEARER("가죽 깃발 기수", false, 70, 5, 6),      // 살아 있는 동안 적 전체 피해 증가, 3턴마다 방어도 부여
-        HEADSMAN("목 베는 처형관", true, 100, 10, 12),         // 체력 20% 이하인 아군을 3배로 처형
-        CHAINED_BERSERKER("사슬에 묶인 광전사", true, 110, 0, 12),  // 잃은 체력이 많을수록 강해진다
-        BLOOD_PRIEST("피의 수혈사제", false, 75, 0, 6),        // 자기 피로 아군 회복, 다음 턴 파티 흡혈
-        COFFIN_KEEPER("철처녀 관짝지기", true, 110, 15, 9),    // 아군 1명 감금, 피해를 받으면 풀어 준다
-        WATCHTOWER("성벽의 감시탑", false, 90, 20, 6);         // 표적 지정 -> 모든 적이 집중 공격
+        HEADSMAN("참수형 집행관", true, 100, 10, 12),         // 체력 20% 이하인 아군을 3배로 처형
+        CHAINED_BERSERKER("쇠사슬 광전사", true, 110, 0, 12),  // 잃은 체력이 많을수록 강해진다
+        BLOOD_PRIEST("광신의 수혈관", false, 75, 0, 6),        // 자기 피로 아군 회복, 다음 턴 파티 흡혈
+        COFFIN_KEEPER("봉인된 철관지기", true, 110, 15, 9),    // 아군 1명 감금, 피해를 받으면 풀어 준다
+        WATCHTOWER("철갑 감시탑", false, 90, 20, 6);         // 표적 지정 -> 모든 적이 집중 공격
 
         private final String label;
         private final boolean front;
@@ -72,7 +72,7 @@ public class EliteMob extends Monster
     private final Kind kind;
     private Battle battle = null;       // 예고를 정할 때 파티와 아군 몬스터를 본다
     private int step = 0;               // 행동 주기에서 지금 단계
-    private PartyMember victim = null;  // 관짝지기: 가둔 아군, 감시탑: 표적
+    private PartyMember victim = null;  // 철관지기: 가둔 아군, 감시탑: 표적
     private int damageWhileHolding = 0;
     private int leeches = MAX_LEECHES;              // 거머리 숙주: 몸에 붙어 있는 거머리 수
 
@@ -235,7 +235,7 @@ public class EliteMob extends Monster
     }
 
     /* 거머리는 맞을 때마다 한 마리씩 떨어진다. 방어도가 다 막아 줘도 맞은 것으로 센다.
-       관짝지기는 가둔 동안 일정 피해를 받으면 풀어 준다. */
+       철관지기는 가둔 동안 일정 피해를 받으면 풀어 준다. */
     @Override
     protected void onHit(int amount)
     {

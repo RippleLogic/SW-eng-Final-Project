@@ -14,10 +14,10 @@ public class NormalMob extends Monster
 
     public enum Kind
     {
-        GHOST_KNIGHT("못 박힌 망령 기사", Role.TANK, 90, 25, 8),      // 아군 몬스터 대신 피격
+        GHOST_KNIGHT("철갑 수호기사", Role.TANK, 90, 25, 8),      // 아군 몬스터 대신 피격
         SHIELDMAN("피 묻은 방패병", Role.TANK, 80, 20, 10),            // 한 턴 모은 뒤 2배 강타
-        SENTRY("성벽 보초병", Role.MELEE, 60, 0, 12),                 // 매 턴 전열 공격
-        EXECUTIONER("고문쇠 집행수", Role.MELEE, 65, 0, 12),          // 공격할 때마다 공격력 증가
+        SENTRY("요새 경비병", Role.MELEE, 60, 0, 12),                 // 매 턴 전열 공격
+        EXECUTIONER("굶주린 도살자", Role.MELEE, 65, 0, 12),          // 공격할 때마다 공격력 증가
         CROSSBOWMAN("눈 없는 석궁병", Role.RANGED, 45, 0, 8),         // 조준 후 저격 (기절로 끊는다)
         CHOIR("광신 성가대원", Role.SUPPORT, 50, 0, 6),               // 공격력 / 방어도 번갈아 부여
         BELL_RINGER("피의 종지기", Role.SUPPORT, 60, 10, 6);           // 예고 후 전체 버프 / 디버프
@@ -80,7 +80,7 @@ public class NormalMob extends Monster
 
     private static final double SMASH_MULTIPLIER = 2.0;     // 방패병 강타
     private static final double SNIPE_MULTIPLIER = 2.5;     // 석궁병 저격
-    private static final int EXECUTIONER_GAIN = 2;          // 집행수가 공격할 때마다 늘어나는 공격력
+    private static final int EXECUTIONER_GAIN = 2;          // 도살자가 공격할 때마다 늘어나는 공격력
     private static final double CHOIR_DAMAGE_UP = 0.3;
     private static final int CHOIR_ARMOR = 6;
     private static final double BELL_DAMAGE_UP = 0.4;
@@ -128,7 +128,7 @@ public class NormalMob extends Monster
                 return Intent.BUFF;
             case BELL_RINGER:
                 return step == 0 ? Intent.CHARGE : (debuffNext ? Intent.DEBUFF : Intent.BUFF);
-            default:    // 망령 기사, 보초병, 집행수
+            default:    // 수호기사, 경비병, 도살자
                 return Intent.ATTACK;
         }
     }
@@ -229,7 +229,7 @@ public class NormalMob extends Monster
             case BELL_RINGER:
                 bell(battle);
                 break;
-            default:    // 성벽 보초병
+            default:    // 요새 경비병
                 strike(frontAlly(battle), 1.0);
         }
     }

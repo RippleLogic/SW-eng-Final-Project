@@ -38,17 +38,17 @@ public class NormalMobTest
 
     public static void main(String[] args)
     {
-        // --- 탱커: 못 박힌 망령 기사는 아군 몬스터 대신 맞는다 ---
+        // --- 탱커: 철갑 수호기사는 아군 몬스터 대신 맞는다 ---
         NormalMob knight = mob(NormalMob.Kind.GHOST_KNIGHT);
         NormalMob sentry = mob(NormalMob.Kind.SENTRY);
         battle(sentry, knight);
         int knightBefore = knight.getHealth() + knight.getArmor();
         sentry.takeDamage(10);
-        check("망령 기사: 아군이 맞으면 대신 피해를 받는다",
+        check("수호기사: 아군이 맞으면 대신 피해를 받는다",
                 sentry.getHealth() == sentry.getMaxHealth() && knight.getHealth() + knight.getArmor() == knightBefore - 7);
         knight.takeDamage(10_000);
         sentry.takeDamage(10);
-        check("망령 기사: 쓰러지면 더는 대신 맞지 않는다", sentry.getHealth() == sentry.getMaxHealth() - 10);
+        check("수호기사: 쓰러지면 더는 대신 맞지 않는다", sentry.getHealth() == sentry.getMaxHealth() - 10);
 
         // --- 탱커: 피 묻은 방패병은 한 턴 모은 뒤 2배로 강타 ---
         NormalMob shield = mob(NormalMob.Kind.SHIELDMAN);
@@ -63,12 +63,12 @@ public class NormalMobTest
         turn(shield, b2);
         check("방패병: 강타 20은 방어도가 있는 전열에 25% 줄어 15", front.getHealthPoint() + front.getArmor() == hp - 15);
 
-        // --- 근딜: 집행수는 공격할 때마다 공격력이 2 늘어난다 ---
+        // --- 근딜: 도살자는 공격할 때마다 공격력이 2 늘어난다 ---
         NormalMob exe = mob(NormalMob.Kind.EXECUTIONER);
         Battle b3 = battle(exe);
         turn(exe, b3);
         turn(exe, b3);
-        check("집행수: 두 번 공격하면 공격력 +4", exe.getAttack() == 16 && exe.intentDamage() == 16);
+        check("도살자: 두 번 공격하면 공격력 +4", exe.getAttack() == 16 && exe.intentDamage() == 16);
 
         // --- 원딜: 석궁병은 조준 후 가장 약한 파티원을 저격, 기절하면 조준이 끊긴다 ---
         NormalMob bow = mob(NormalMob.Kind.CROSSBOWMAN);
@@ -185,7 +185,7 @@ public class NormalMobTest
         headsman.onBattleStart(be);
         PartyMember dying = be.getAllies().get(1);
         dying.setHealthPoint(1);
-        check("처형관: 체력 20% 이하인 아군을 3배로 노린다",
+        check("집행관: 체력 20% 이하인 아군을 3배로 노린다",
                 headsman.intentTarget(be.getAllies()) == dying && headsman.intentDamage() == 36);
 
         EliteMob berserker = new EliteMob(EliteMob.Kind.CHAINED_BERSERKER);
@@ -195,9 +195,9 @@ public class NormalMobTest
         EliteMob coffin = new EliteMob(EliteMob.Kind.COFFIN_KEEPER);
         Battle bc = battle(coffin);
         turn(coffin, bc);
-        check("관짝지기: 한 명을 가둔다", bc.getAllies().stream().filter(PartyMember::isStunned).count() == 1);
+        check("철관지기: 한 명을 가둔다", bc.getAllies().stream().filter(PartyMember::isStunned).count() == 1);
         coffin.takeMagicDamage(30);
-        check("관짝지기: 피해 30을 받으면 풀어 준다", bc.getAllies().stream().noneMatch(PartyMember::isStunned));
+        check("철관지기: 피해 30을 받으면 풀어 준다", bc.getAllies().stream().noneMatch(PartyMember::isStunned));
 
         EliteMob tower = new EliteMob(EliteMob.Kind.WATCHTOWER);
         NormalMob shooter = new NormalMob(NormalMob.Kind.SENTRY);
@@ -224,7 +224,7 @@ public class NormalMobTest
         ram.takeMagicDamage(200);
         check("공성추: 체력이 절반 아래면 피해 +30%", ram.intentDamage() == 26);
 
-        // --- 10층 보스: 광신도 집행자 + 이단 심문관 ---
+        // --- 10층 보스: 맹목의 처형자 + 이단 심문관 ---
         ZealotEnforcer zealot = new ZealotEnforcer();
         Inquisitor judge = new Inquisitor();
         Battle bz = battle(zealot, judge);
@@ -232,7 +232,7 @@ public class NormalMobTest
         judge.onBattleStart(bz);
         check("심문관: 첫 행동은 아군 전체 14", judge.intentType() == Monster.Intent.ATTACK_ALL && judge.intentDamage() == 14);
         judge.takeMagicDamage(1000);
-        check("집행자: 심문관이 쓰러지면 피해 +50%", zealot.intentDamage() == 36);
+        check("처형자: 심문관이 쓰러지면 피해 +50%", zealot.intentDamage() == 36);
 
         ZealotEnforcer zealot2 = new ZealotEnforcer();
         Inquisitor judge2 = new Inquisitor();
@@ -240,7 +240,7 @@ public class NormalMobTest
         judge2.onBattleStart(bj);
         turn(judge2, bj);
         zealot2.takeMagicDamage(1000);
-        check("심문관: 집행자가 쓰러지면 매 턴 아군 전체 21",
+        check("심문관: 처형자가 쓰러지면 매 턴 아군 전체 21",
                 judge2.intentType() == Monster.Intent.ATTACK_ALL && judge2.intentDamage() == 21);
 
         for (boolean attacks : new boolean[] { true, false })
