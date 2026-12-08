@@ -88,6 +88,7 @@ public class NormalMob extends Monster
     private static final int BUFF_TURNS = 2;
 
     private final Kind kind;
+    private Battle field = null;        // 예고를 정할 때 남은 전열을 본다
     private int step = 0;               // 행동 주기에서 지금 단계
     private boolean aiming = false;     // 석궁병: 조준을 마쳤는가
     private boolean debuffNext = false; // 종지기: 이번 주기의 효과가 디버프인가
@@ -113,6 +114,10 @@ public class NormalMob extends Monster
     @Override
     public Intent intentType()
     {
+        if (fightsAlone())
+        {
+            return Intent.ATTACK;
+        }
         switch (kind)
         {
             case SHIELDMAN:
@@ -132,6 +137,10 @@ public class NormalMob extends Monster
     public String intent()
     {
         Intent type = intentType();
+        if (type == Intent.ATTACK)
+        {
+            return super.intent();
+        }
         if (kind == Kind.CHOIR)
         {
             return step == 0 ? "아군 공격력 강화" : "아군 방어도 부여";
@@ -154,12 +163,38 @@ public class NormalMob extends Monster
     @Override
     public void onBattleStart(Battle battle)
     {
+        field = battle;
         guardAllies(battle);
+    }
+
+    /* 서포터인데 앞에서 싸워 줄 전열(탱커, 근접, 전열 정예, 보스)이 하나도 남지 않았는가 */
+    private boolean fightsAlone()
+    {
+        if (kind.role != Role.SUPPORT || field == null)
+        {
+            return false;
+        }
+        for (Monster m : livingMonsters(field))
+        {
+            boolean front = m instanceof NormalMob ? ((NormalMob) m).getRole() == Role.TANK || ((NormalMob) m).getRole() == Role.MELEE
+                    : m instanceof EliteMob ? ((EliteMob) m).getKind().isFront() : true;
+            if (front)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     protected void performAction(Battle battle)
     {
+        field = battle;
+        if (fightsAlone())
+        {
+            strike(frontAlly(battle), 1.0);
+            return;
+        }
         switch (kind)
         {
             case GHOST_KNIGHT:

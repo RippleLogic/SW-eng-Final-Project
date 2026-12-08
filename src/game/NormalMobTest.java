@@ -124,6 +124,22 @@ public class NormalMobTest
         check("종지기: 파티 전체가 약화된다",
                 b7.getAllies().stream().allMatch(p -> p.getEffects().has(StatusEffect.Type.ATTACK_DOWN)));
 
+        // --- 서폿: 전열이 모두 쓰러지면 직접 약하게 공격한다 ---
+        for (NormalMob.Kind kind : new NormalMob.Kind[] { NormalMob.Kind.CHOIR, NormalMob.Kind.BELL_RINGER })
+        {
+            NormalMob support = mob(kind);
+            NormalMob loneFront = mob(NormalMob.Kind.SENTRY);
+            Battle alone = battle(loneFront, support);
+            support.onBattleStart(alone);
+            check("서폿: 전열이 있으면 공격하지 않는다", support.intentType() != Monster.Intent.ATTACK);
+            loneFront.setHealthPoint(0);
+            PartyMember head = alone.getAllies().get(0);
+            int sum = head.getHealthPoint() + head.getArmor() + head.getTempArmor();
+            check("서폿: 전열이 없으면 공격을 예고한다", support.intentType() == Monster.Intent.ATTACK);
+            turn(support, alone);
+            check("서폿: 전열이 없으면 맨 앞 파티원을 때린다", head.getHealthPoint() + head.getArmor() + head.getTempArmor() < sum);
+        }
+
         // --- 정예: 거머리 숙주 ---
         EliteMob host = new EliteMob(EliteMob.Kind.LEECH_HOST);
         Battle bh = battle(host);

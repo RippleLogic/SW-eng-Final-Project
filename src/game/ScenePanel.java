@@ -107,7 +107,7 @@ class ScenePanel extends JPanel
         final List<Combatant> rings;
         final Color color;
         final long start;
-        int flight = 200;       // 제자리 동작에서 파문이 퍼지기까지
+        int flight = 420;       // 제자리 동작에서 파문이 퍼지기까지
 
         Motion(Combatant actor, Combatant target, List<Combatant> rings, Color color, long start)
         {
@@ -120,7 +120,7 @@ class ScenePanel extends JPanel
 
         int length()
         {
-            return target != null ? LUNGE_MS : CAST_MS;
+            return target != null ? LUNGE_MS : Math.max(CAST_MS, flight + 650);
         }
 
         int impact()
@@ -129,9 +129,14 @@ class ScenePanel extends JPanel
         }
     }
 
-    private static final int LUNGE_MS = 520;     // 달려들어 베고 돌아오기까지
-    private static final int IMPACT_MS = 230;    // 달려들기 시작 후 맞는 순간
-    private static final int CAST_MS = 450;
+    // 근접 공격의 흐름: 다가가기 -> 몸을 젖히기 -> 휘두르기(맞는 순간부터 느리게) -> 돌아오기
+    private static final int APPROACH_MS = 420;
+    private static final int SWING_MS = 760;     // 휘두르기 시작
+    private static final int IMPACT_MS = 860;    // 맞는 순간
+    private static final int RETURN_MS = 1420;   // 돌아오기 시작
+    private static final int LUNGE_MS = 1800;    // 전체 길이
+    private static final int CAST_MS = 900;
+    private static final int DRAW_MS = 420;      // 쏘거나 던지기 전의 준비 동작
     private final List<Motion> motions = new ArrayList<>();
     private long impactAt = 0;                   // 이 시각 전에는 숫자와 피격 효과를 띄우지 않는다
     private String announce = null;              // 방금 일어난 행동을 알리는 문장
@@ -155,6 +160,24 @@ class ScenePanel extends JPanel
     private final BattleFx overlay = new BattleFx();               // 결과 문구 위에 그리는 효과
     private String reward = null;
     private long rewardSince = 0;
+
+    /* 마우스를 올리면 설명이 뜨는 작은 그림(상태 아이콘, 물약)의 자리. 그릴 때마다 새로 모은다 */
+    private final List<Rectangle> tipAreas = new ArrayList<>();
+    private final List<String> tipTexts = new ArrayList<>();
+    private final Map<Combatant, Map<StatusEffect.Type, Long>> gained = new HashMap<>();   // 효과가 걸린 시각
+    private final Map<Combatant, Long> pulses = new HashMap<>();                           // 장판이 피해를 준 시각
+    private final Map<Combatant, double[]> spreads = new HashMap<>();                      // 장판이 번진 범위
+
+    private final WeaponFx weapons = new WeaponFx();
+    private final Map<Combatant, int[]> venom = new HashMap<>();       // 지난 화면의 {중독 스택, 체력}
+    private final Map<Combatant, Long> sickened = new HashMap<>();     // 독 피해를 받은 시각
+    private double zoomX = 0;                    // 카메라가 향하는 가로 위치
+    private double zoom = 0;                     // 당겨진 정도 0~1
+    private double zoomMax = 1.5;                // 다 당겼을 때의 배율
+    private List<Combatant> cast = List.of();    // 지금 카메라가 잡은 유닛
+
+    private final Map<Combatant, Long> trapSet = new HashMap<>();     // 덫이 놓인 시각
+    private final Map<Combatant, Long> trapShut = new HashMap<>();    // 덫이 발동한 시각
 
     ScenePanel()
     {
@@ -229,6 +252,15 @@ class ScenePanel extends JPanel
         reward = null;
         appeared.clear();
         trails.clear();
+        gained.clear();
+        pulses.clear();
+        spreads.clear();
+        weapons.clear();
+        venom.clear();
+        sickened.clear();
+        trapSet.clear();
+        trapShut.clear();
+        zoom = 0;
         enteredAt = System.currentTimeMillis();
         for (Combatant c : allUnits())
         {
@@ -290,6 +322,169 @@ class ScenePanel extends JPanel
         }
     }
 
+    /* 심연체의 장판이 피해를 주는 순간 */
+    void fieldPulse(String ownerName)
+    {
+        for (PartyMember p : session.getAllies())
+        {
+            if (p instanceof PressureTank && p.getName().equals(ownerName))
+            {
+                long at = afterImpact();
+                pulses.put(p, at);
+                Sound.play("dark", at - System.currentTimeMillis());
+                for (Monster m : fieldTargets((PressureTank) p))
+                {
+                    fx.sparks(at, unitX(m), footY() - 8, new Color(0xB45CFF), 18, -90);
+                }
+            }
+        }
+    }
+
+    /* 덫이 발동해 턱이 닫힌다 */
+    void trapSnap(Combatant c)
+    {
+        if (c == null)
+        {
+            return;
+        }
+        long at = System.currentTimeMillis() + 120;
+        trapShut.put(c, at);
+        Sound.play("shatter", 160);
+        Sound.play("heavy", 180);
+        fx.sparks(at + 90, unitX(c), footY() - (int) (45 * scale()), new Color(0xFFE0A0), 34, -40);
+        fx.sparks(at + 90, unitX(c), footY() - (int) (45 * scale()), new Color(0xC8201A), 18, 0);
+        hits.put(c, at + 90);
+        quake(at + 90, 11);
+    }
+
+    private void paintTrap(Graphics2D g, Combatant c, int x, int gy, boolean front, long now)
+    {
+        long snapped = now - trapShut.getOrDefault(c, 0L);
+        boolean snapping = trapShut.containsKey(c) && snapped < 1300;
+        boolean set = c.getEffects().has(StatusEffect.Type.TRAP);
+        if (!set)
+        {
+            trapSet.remove(c);
+        }
+        if (!set && !snapping)
+        {
+            return;
+        }
+        long age = now - trapSet.computeIfAbsent(c, k -> now);
+        double shut = snapping ? ease(snapped / 90.0) : 0;
+        Graphics2D g2 = (Graphics2D) g.create();
+        if (snapping && snapped > 900)
+        {
+            g2.setComposite(AlphaComposite.SrcOver.derive((float) Math.max(0, 1 - (snapped - 900) / 400.0)));
+        }
+        int drop = snapping ? 0 : (int) (40 * (1 - ease(age / 280.0)));      // 놓일 때 위에서 툭 떨어진다
+        GroundFx.trap(g2, x, gy - drop - (int) (6 * scale()), scale() * 1.2f, shut, front, now);
+        g2.dispose();
+    }
+
+    /* 장판이 닿는 적: 앞에서부터 범위만큼 */
+    private List<Monster> fieldTargets(PressureTank tank)
+    {
+        List<Monster> list = new ArrayList<>();
+        for (Monster m : session.getMonsters())
+        {
+            if (!m.isDead() && list.size() < tank.getFieldRange())
+            {
+                list.add(m);
+            }
+        }
+        return list;
+    }
+
+    private void paintFields(Graphics2D g, long now, boolean front)
+    {
+        float s = scale();
+        for (PartyMember p : session.getAllies())
+        {
+            List<Monster> targets = p instanceof PressureTank && !p.isDead()
+                    ? fieldTargets((PressureTank) p) : List.of();
+            if (targets.isEmpty())
+            {
+                spreads.remove(p);
+                continue;
+            }
+            double left = unitX(targets.get(0)) - 62 * s;
+            double right = unitX(targets.get(targets.size() - 1)) + 62 * s;
+            // {앞쪽 끝, 번져 간 끝, 마지막으로 그린 시각}. 처음에는 앞에서부터 스며 나온다
+            double[] now3 = spreads.computeIfAbsent(p, k -> new double[] { left, left, now });
+            double passed = Math.min(100, now - now3[2]) / 1000.0;
+            now3[0] += (left - now3[0]) * (1 - Math.exp(-passed * 1.6));
+            now3[1] += (right - now3[1]) * (1 - Math.exp(-passed * 1.6));
+            now3[2] = now;
+            long age = now - pulses.getOrDefault(p, 0L);
+            double pulse = age >= 0 && age < 700 ? Math.sin(Math.PI * age / 700.0) : 0;
+            if (front)
+            {
+                GroundFx.tentacles(g, now3[0], now3[1], groundY(), s, now, targets.size(), pulse);
+            }
+            else
+            {
+                GroundFx.field(g, now3[0], now3[1], groundY() - (int) (5 * s), s, now, pulse);
+            }
+        }
+    }
+
+    /* 다락방 의사 머리 위에 물약을 둥글게 띄운다. 맨 왼쪽이 아니라 적에게 가까운 오른쪽부터 던진다 */
+    private void paintPotions(Graphics2D g, long now)
+    {
+        float s = scale();
+        for (PartyMember p : session.getAllies())
+        {
+            if (!(p instanceof PotionMage) || p.isDead())
+            {
+                continue;
+            }
+            PotionMage mage = (PotionMage) p;
+            List<PotionMage.Potion> held = mage.getPotions();
+            int size = (int) (27 * s);
+            int cx = unitX(p);
+            int cy = groundY() - heightOnScreen(p) + (int) (26 * s);
+            for (int i = 0; i < 5; i++)
+            {
+                double a = Math.toRadians(20 + i * 35);       // 오른쪽 아래에서 왼쪽 아래로 도는 반원
+                int x = cx + (int) (74 * s * Math.cos(a));
+                int y = cy - (int) (62 * s * Math.sin(a)) + (int) (3 * Math.sin(now / 300.0 + i * 1.3));
+                PotionMage.Potion potion = i < held.size() ? held.get(i) : null;
+                UnitFx.orb(g, potion, x, y, size, i == 0, now);
+                if (potion != null)
+                {
+                    tipAreas.add(new Rectangle(x - size / 2, y - size / 2, size, size));
+                    tipTexts.add("<html><b>" + potion.label() + " 물약</b>" + (i == 0 ? " (다음에 던짐)" : "")
+                            + "<br>" + mage.describe(potion, false) + "</html>");
+                }
+            }
+        }
+    }
+
+    /* 새로 걸린 효과는 아이콘이 크게 튀어나온다 */
+    private void paintGained(Graphics2D g, long now)
+    {
+        for (Combatant c : allUnits())
+        {
+            Map<StatusEffect.Type, Long> seen = gained.computeIfAbsent(c, k -> new HashMap<>());
+            if (c.isDead())
+            {
+                seen.clear();
+                continue;
+            }
+            seen.keySet().removeIf(t -> !c.getEffects().has(t));
+            int index = 0;
+            for (StatusEffect e : c.getEffects().getAll())
+            {
+                Long at = seen.computeIfAbsent(e.getType(), k -> Math.max(now, impactAt));
+                if (now - at >= 0 && now - at <= 800)
+                {
+                    UnitFx.pop(g, e.getType(), unitX(c) + (index++ % 3) * 34 - 17, chestY(c), now - at);
+                }
+            }
+        }
+    }
+
     /* 체력이나 방어도가 깎였을 때 */
     void damaged(Combatant c, int amount, boolean armorBroken)
     {
@@ -328,37 +523,147 @@ class ScenePanel extends JPanel
             return;
         }
         int flight = kind.equals("arrow") ? 240 : kind.equals("orb") ? 280 : 340;
+        if (delay == 0)
+        {
+            motions.clear();      // 앞의 동작이 남아 있으면 끊고 새 동작을 보여 준다
+        }
         long start = System.currentTimeMillis() + delay;
         Motion m = new Motion(actor, null, List.of(target), color, start);
-        m.flight = flight;
+        m.flight = DRAW_MS + flight;
         motions.add(m);
-        Sound.play(kind.equals("arrow") ? "arrow" : kind.equals("orb") ? "magic" : "potion", delay);
+        Sound.play(kind.equals("arrow") ? "arrow" : kind.equals("orb") ? "magic" : "potion", delay + DRAW_MS);
         if (kind.equals("flask"))
         {
-            Sound.play("glass", delay + flight);
+            Sound.play("glass", delay + m.flight);
         }
-        impactAt = Math.max(impactAt, start + flight);
+        impactAt = Math.max(impactAt, start + m.flight);
+        weapon(actor, target, start + m.flight);
+        long release = start + DRAW_MS;
         int front = unitX(target) > unitX(actor) ? 40 : -40;
         int x0 = unitX(actor) + (int) (front * scale());
         int y0 = groundY() - (int) (heightOnScreen(actor) * 0.62);
         if (kind.equals("arrow"))
         {
-            fx.arrow(start, x0, y0, unitX(target), chestY(target));
+            fx.arrow(release, x0, y0, unitX(target), chestY(target));
         }
         else if (kind.equals("orb"))
         {
-            fx.orb(start, x0, y0, unitX(target), chestY(target), color);
+            fx.orb(release, x0, y0, unitX(target), chestY(target), color);
         }
         else
         {
-            fx.flask(start, x0, y0, unitX(target), chestY(target), color);
+            fx.flask(release, x0, y0, unitX(target), chestY(target), color);
+        }
+    }
+
+    private void weapon(Combatant actor, Combatant target, long at)
+    {
+        weapons.add(WeaponFx.of(actor), at, unitX(target), groundY(), heightOnScreen(target),
+                unitX(target) > unitX(actor) ? 1 : -1, scale());
+    }
+
+    /* 게임을 새로 시작할 때: 지난 전투를 지우고 level층 배경만 남긴다 */
+    void reset(int level)
+    {
+        session = null;
+        banner = null;
+        reward = null;
+        callout = null;
+        setTargeting(null, null);
+        setLevel(level);
+        repaint();
+    }
+
+    /* 공격하는 동안 카메라를 크게 당긴다. 때리는 쪽과 맞는 쪽이 모두 들어오는 만큼만 */
+    private void aimCamera(long now)
+    {
+        double best = 0;
+        for (Motion m : motions)
+        {
+            boolean offensive = (m.actor instanceof Monster) != (m.rings.get(0) instanceof Monster);
+            long t = now - m.start;
+            int end = m.length();
+            if (!offensive || t < 0 || t > end)
+            {
+                continue;
+            }
+            double k = ease(t / 400.0) * (1 - ease((t - (end - 360)) / 360.0));
+            if (k > best)
+            {
+                best = k;
+                int left = unitX(m.actor);
+                int right = left;
+                for (Combatant r : m.rings)
+                {
+                    left = Math.min(left, unitX(r));
+                    right = Math.max(right, unitX(r));
+                }
+                if (m.target != null)      // 근접: 때리는 쪽이 코앞까지 오므로 대상 가까이를 크게 잡는다
+                {
+                    int hit = unitX(m.target);
+                    int stand = hit - (hit > unitX(m.actor) ? 1 : -1) * (int) (135 * scale());
+                    left = Math.min(hit, stand);
+                    right = Math.max(hit, stand);
+                }
+                zoomX = (left + right) / 2.0;
+                zoomMax = Math.max(1.12, Math.min(1.65, getWidth() / (right - left + 300.0 * scale())));
+                List<Combatant> in = new ArrayList<>(m.rings);
+                in.add(m.actor);
+                cast = in;
+            }
+        }
+        zoom = best;
+    }
+
+    /* 지금 하고 있는 동작이 끝나기까지 남은 시간(ms) */
+    int busyFor()
+    {
+        long now = System.currentTimeMillis();
+        long end = now;
+        for (Motion m : motions)
+        {
+            end = Math.max(end, m.start + m.length());
+        }
+        return (int) (end - now);
+    }
+
+    /* 독 스택이 줄면서 체력이 깎였으면 초록색으로 보여 준다 */
+    private void watchPoison(long now)
+    {
+        for (Combatant c : allUnits())
+        {
+            int stacks = 0;
+            for (StatusEffect e : c.getEffects().getAll())
+            {
+                if (e.getType() == StatusEffect.Type.POISON)
+                {
+                    stacks = e.getTurnsLeft();
+                }
+            }
+            int health = c instanceof Monster ? ((Monster) c).getHealth() + ((Monster) c).getArmor()
+                        : ((PartyMember) c).getHealthPoint() + ((PartyMember) c).getArmor();    // 방어도만 깎여도 본다
+            int[] before = venom.put(c, new int[] { stacks, health });
+            if (before != null && stacks < before[0] && health < before[1])
+            {
+                long at = afterImpact();
+                sickened.put(c, at);
+                fx.sparks(at, unitX(c), chestY(c), new Color(0x7CE83A), 30, -60);
+                for (int i = 0; i < floaters.size(); i++)
+                {
+                    Floater f = floaters.get(i);
+                    if (f.unit == c && f.text.startsWith("-") && now - f.born < 600)
+                    {
+                        floaters.set(i, new Floater(c, f.text, new Color(0x8BF04A), f.dx, f.dy, f.born));
+                    }
+                }
+            }
         }
     }
 
     /* 속성별 기술 효과. element는 "holy", "dark", "human" */
     void burst(List<? extends Combatant> targets, String element)
     {
-        long at = System.currentTimeMillis() + 150;
+        long at = Math.max(System.currentTimeMillis() + 300, impactAt);
         Sound.play(element.equals("holy") ? "holy" : element.equals("dark") ? "dark" : "slash", 150);
         for (Combatant c : targets)
         {
@@ -382,7 +687,7 @@ class ScenePanel extends JPanel
     {
         for (int i = 0; i < count; i++)
         {
-            fx.slash(System.currentTimeMillis() + IMPACT_MS + i * 140, unitX(target), chestY(target) + (i - 1) * 14,
+            fx.slash(System.currentTimeMillis() + IMPACT_MS + i * 220, unitX(target), chestY(target) + (i - 1) * 14,
                     90 * scale(), i % 2 == 0 ? 1 : -1);
         }
     }
@@ -403,7 +708,7 @@ class ScenePanel extends JPanel
     /* 전투에서 이겨 얻은 것을 금화와 함께 보여 준다 */
     void reward(String text)
     {
-        long at = afterImpact() + 500;
+        long at = System.currentTimeMillis() + busyFor() + 500;
         reward = text;
         rewardSince = at;
         overlay.coins(at, getWidth() / 2, (int) (getHeight() * 0.82), 34);
@@ -550,8 +855,8 @@ class ScenePanel extends JPanel
     {
         this.banner = text;
         this.bannerColor = color;
-        this.bannerSince = System.currentTimeMillis();
-        Sound.play(text.startsWith("전") ? "lose" : "win", 250);
+        this.bannerSince = System.currentTimeMillis() + busyFor();
+        Sound.play(text.startsWith("전") ? "lose" : "win", busyFor() + 250);
     }
 
     /* 유닛 머리 위에 숫자를 띄운다 */
@@ -582,10 +887,15 @@ class ScenePanel extends JPanel
         {
             return;
         }
+        if (delay == 0)
+        {
+            motions.clear();
+        }
         long start = System.currentTimeMillis() + delay;
         motions.add(new Motion(actor, target, List.of(target), new Color(0xFFE6B8), start));
         impactAt = Math.max(impactAt, start + IMPACT_MS);
-        Sound.play("slash", delay + IMPACT_MS - 60);
+        Sound.play("slash", delay + SWING_MS);
+        weapon(actor, target, start + IMPACT_MS);
     }
 
     /* actor가 제자리에서 기술을 쓴다. targets에 파문이 퍼지고, 비어 있으면 actor 자신에게 퍼진다. */
@@ -602,7 +912,7 @@ class ScenePanel extends JPanel
             rings.add(actor);
         }
         motions.add(new Motion(actor, null, rings, color, start));
-        impactAt = Math.max(impactAt, start + 200);
+        impactAt = Math.max(impactAt, start + 420);
     }
 
     /* 화면 가운데에 큰 문구를 잠깐 띄운다 */
@@ -707,6 +1017,13 @@ class ScenePanel extends JPanel
     @Override
     public String getToolTipText(MouseEvent e)
     {
+        for (int i = tipAreas.size() - 1; i >= 0; i--)
+        {
+            if (tipAreas.get(i).contains(e.getPoint()))
+            {
+                return tipTexts.get(i);
+            }
+        }
         Combatant c = session == null ? null : unitAt(e.getPoint());
         if (c == null)
         {
@@ -756,6 +1073,8 @@ class ScenePanel extends JPanel
         if (session != null)
         {
             watchSecondPhase();
+            watchPoison(now);
+            aimCamera(now);
             Graphics2D still = g;
             g = (Graphics2D) still.create();
             long q = now - quakeAt;
@@ -764,6 +1083,23 @@ class ScenePanel extends JPanel
                 double force = quakeSize * (1 - q / 320.0);
                 g.translate(Math.sin(q * 0.11) * force, Math.cos(q * 0.17) * force * 0.6);
             }
+            if (zoom > 0)
+            {
+                // 배경까지 함께 당겨서 다시 그린다. 발밑이 화면에서 크게 벗어나지 않게 바닥 근처를 중심으로 한다
+                double k = 1 + (zoomMax - 1) * zoom;
+                double half = w / (2 * k);
+                double cx = w / 2.0 + (zoomX - w / 2.0) * zoom;
+                cx = Math.max(half, Math.min(w - half, cx));
+                g.translate(w / 2.0, groundY() + (h * 0.83 - groundY()) * zoom);
+                g.scale(k, k);
+                g.translate(-cx, -groundY());
+                g.drawImage(backdrop, 0, 0, w, h, null);
+                g.setColor(new Color(0, 0, 0, (int) (150 * zoom)));
+                g.fillRect(-w, -h, w * 3, h * 3);
+            }
+            tipAreas.clear();
+            tipTexts.clear();
+            paintFields(g, now, false);
             List<Combatant> units = allUnits();
             for (Combatant c : units)
             {
@@ -787,12 +1123,25 @@ class ScenePanel extends JPanel
                 }
             }
             paintMotionRings(g, now);
+            paintFields(g, now, true);
+            paintPotions(g, now);
             fx.paint(g, now);
-            paintIntents(g, now);
+            weapons.paint(g, now);
+            paintGained(g, now);
+            if (zoom < 0.05)
+            {
+                paintIntents(g, now);
+            }
             paintAimArrow(g, now);
             paintFloaters(g, now);
             g.dispose();
             g = still;
+        }
+        if (zoom > 0 && session != null)
+        {
+            g.setColor(Color.BLACK);                      // 위아래를 가려 영화처럼
+            g.fillRect(0, 0, w, (int) (44 * zoom));
+            g.fillRect(0, h - (int) (44 * zoom), w, (int) (44 * zoom) + 1);
         }
         paintVignette(g, w, h);
         if (session != null)
@@ -1014,6 +1363,22 @@ class ScenePanel extends JPanel
             g2.dispose();
         }
 
+        double rage = 0;
+        if (c instanceof Berserker && !dead)
+        {
+            PartyMember p = (PartyMember) c;
+            rage = Math.max(0, 1 - p.getHealthPoint() / (double) p.getMaxHealth());
+            if (rage > 0.1)
+            {
+                UnitFx.rageAura(g, drawX, gy, (int) (Figures.heightOf(c) * s), s, rage, now);
+            }
+        }
+
+        if (!dead)
+        {
+            paintTrap(g, c, x, gy, false, now);
+        }
+
         // 그림
         Graphics2D f = (Graphics2D) g.create();
         long since = now - hits.getOrDefault(c, 0L);
@@ -1023,6 +1388,7 @@ class ScenePanel extends JPanel
             f.clipRect(0, 0, getWidth(), gy + 8);      // 바닥 아래는 가린다
         }
         f.translate(drawX + shake, gy + move[1] + (1 - rise) * Figures.heightOf(c) * s);
+        f.rotate(move[2]);
         float breath = 1 + 0.012f * (float) Math.sin(now / 420.0 + x);
         f.scale((ally ? 1 : -1) * s, s * breath);
         if (dead)
@@ -1036,11 +1402,35 @@ class ScenePanel extends JPanel
         {
             f.setComposite(AlphaComposite.SrcOver.derive((float) enter));
         }
+        else if (c.getEffects().has(StatusEffect.Type.UNTARGETABLE))
+        {
+            f.setComposite(AlphaComposite.SrcOver.derive(0.35f));
+        }
         else if (cur != null && ally && c != cur)
         {
             f.setComposite(AlphaComposite.SrcOver.derive(0.72f));
         }
-        Figures.draw(f, c, now);
+        if (zoom > 0 && !cast.contains(c) && !dead)
+        {
+            f.setComposite(AlphaComposite.SrcOver.derive((float) (1 - 0.75 * zoom)));
+        }
+        if (!dead)
+        {
+            paintAfterImages(f, c, now);
+        }
+        long sick = now - sickened.getOrDefault(c, 0L);
+        if (!dead && sick >= 0 && sick < 700)
+        {
+            UnitFx.tinted(f, c, now, new Color(90, 220, 30, (int) (185 * (1 - sick / 700.0))));
+        }
+        else if (rage > 0.05)
+        {
+            UnitFx.rageFigure(f, c, now, rage);
+        }
+        else
+        {
+            Figures.draw(f, c, now);
+        }
         f.dispose();
 
         // 베기 효과
@@ -1058,13 +1448,52 @@ class ScenePanel extends JPanel
 
         if (!dead)
         {
+            paintTrap(g, c, x, gy, true, now);
             paintAilments(g, c, drawX, gy, now);
+            UnitFx.worn(g, type -> c.getEffects().has(type), drawX, gy, heightOnScreen(c), s, now);
         }
         if (active)
         {
             paintTurnMarker(g, c, x, gy, ally, now);
         }
-        paintInfo(g, c, x, gy, active, dead, ally);
+        if (zoom < 0.2)
+        {
+            paintInfo(g, c, x, gy, active, dead, ally);
+        }
+    }
+
+    /* 휘두르는 순간에는 조금 전 자세를 흐리게 겹쳐 그려 궤적이 보이게 한다. f는 지금 자세의 좌표 */
+    private void paintAfterImages(Graphics2D f, Combatant c, long now)
+    {
+        for (Motion m : motions)
+        {
+            long t = now - m.start;
+            if (m.actor != c || m.target == null || t < SWING_MS || t > IMPACT_MS + 260)
+            {
+                continue;
+            }
+            double[] here = motionOffset(c, now);
+            double fade = 1 - Math.max(0, t - IMPACT_MS) / 260.0;
+            for (int i = 3; i >= 1; i--)
+            {
+                double[] past = motionOffset(c, Math.max(m.start + SWING_MS, now - i * 45L));
+                Graphics2D g = (Graphics2D) f.create();
+                double flip = (c instanceof PartyMember ? 1 : -1) * scale();
+                AffineTransform t0 = g.getTransform();
+                // 지금 자세의 좌표를 화면 기준으로 되돌린 뒤 지난 자세로 다시 놓는다
+                AffineTransform delta = new AffineTransform();
+                delta.scale(1 / flip, 1 / scale());
+                delta.rotate(-here[2]);
+                delta.translate(past[0] - here[0], past[1] - here[1]);
+                delta.rotate(past[2]);
+                delta.scale(flip, scale());
+                t0.concatenate(delta);
+                g.setTransform(t0);
+                g.setComposite(AlphaComposite.SrcOver.derive((float) (fade * (0.34 - 0.08 * i))));
+                Figures.draw(g, c, now);
+                g.dispose();
+            }
+        }
     }
 
     private static double ease(double t)
@@ -1085,48 +1514,87 @@ class ScenePanel extends JPanel
         return false;
     }
 
-    /* 동작 중인 유닛이 원래 자리에서 벗어난 만큼 {가로, 세로} */
+    /* 휘두르기의 진행 0~1. 처음 100ms에 대부분 지나가고 나머지는 천천히 흘러서 슬로 모션처럼 보인다 */
+    private static double swing(long t)
+    {
+        if (t < SWING_MS)
+        {
+            return 0;
+        }
+        if (t < IMPACT_MS)
+        {
+            return 0.7 * ease((t - SWING_MS) / (double) (IMPACT_MS - SWING_MS));
+        }
+        return 0.7 + 0.3 * Math.min(1, (t - IMPACT_MS) / (double) (RETURN_MS - IMPACT_MS));
+    }
+
+    /* 동작 중인 유닛의 자세 {가로 이동, 세로 이동, 기울기(라디안)} */
     private double[] motionOffset(Combatant c, long now)
     {
         double dx = 0;
         double dy = 0;
+        double lean = 0;
         float s = scale();
         for (Motion m : motions)
         {
             long t = now - m.start;
+            // 맞는 쪽: 뒤로 밀리며 젖혀졌다가 천천히 돌아온다
+            long since = t - m.impact();
+            if (m.actor != c && m.rings.contains(c) && since >= 0 && since < 650
+                    && (m.actor instanceof Monster) != (c instanceof Monster))
+            {
+                double dir = Math.signum(unitX(c) - unitX(m.actor));
+                double k = Math.min(1, since / 70.0) * (1 - ease((since - 250) / 400.0));
+                dx += dir * 30 * s * k;
+                lean += dir * 0.17 * k;
+            }
             if (m.actor != c || t < 0 || t > m.length())
             {
                 continue;
             }
             if (m.target == null)
             {
-                dy -= 14 * s * Math.sin(Math.PI * t / CAST_MS);      // 제자리에서 솟아오른다
+                // 쏘기와 시전: 몸을 뒤로 당겼다가 앞으로 뿌린다
+                double dir = c instanceof PartyMember ? 1 : -1;
+                double draw = ease(t / (double) DRAW_MS) * (1 - ease((t - DRAW_MS) / 90.0));
+                double release = ease((t - DRAW_MS) / 90.0) * (1 - ease((t - DRAW_MS - 300) / 400.0));
+                lean += dir * (-0.16 * draw + 0.15 * release);
+                dx += dir * (-18 * draw + 26 * release) * s;
+                dy -= 16 * s * Math.sin(Math.PI * Math.min(1, t / (double) CAST_MS));
                 continue;
             }
             double gap = unitX(m.target) - unitX(c);
             double dir = Math.signum(gap);
-            double dist = gap - dir * 64 * s;                         // 적 바로 앞까지
-            double back = -dir * 14 * s;                              // 살짝 물러났다가
-            if (t < 140)
+            boolean thrust = c instanceof LightKnight;                // 창은 휘두르지 않고 찌른다
+            double stand = gap - dir * (thrust ? 175 : 135) * s;      // 무기가 닿는 거리에 선다
+            double windup = ease((t - APPROACH_MS) / (double) (SWING_MS - APPROACH_MS));
+            double cut = swing(t);
+            double back = ease((t - RETURN_MS) / (double) (LUNGE_MS - RETURN_MS));
+            double near = ease(t / (double) APPROACH_MS);
+            double x = stand * near;
+            double angle;
+            if (thrust)
             {
-                dx += back * ease(t / 140.0);
-            }
-            else if (t < IMPACT_MS)
-            {
-                dx += back + (dist - back) * ease((t - 140) / (double) (IMPACT_MS - 140));    // 빠르게 달려든다
+                x += dir * s * (-55 * windup * (1 - cut) + 80 * cut);
+                angle = -0.05 * windup * (1 - cut) + 0.09 * cut;
             }
             else
             {
-                dx += dist * (1 - ease((t - IMPACT_MS) / (double) (LUNGE_MS - IMPACT_MS)));  // 돌아온다
+                x += dir * s * (-22 * windup * (1 - cut) + 48 * cut);
+                angle = -0.34 * windup * (1 - cut) + 0.42 * cut;
             }
+            dx += x * (1 - back);
+            lean += dir * angle * (1 - back);
+            dy -= 22 * s * Math.abs(Math.sin(Math.PI * 2 * near)) * (t < APPROACH_MS ? 1 : 0);   // 걸어가는 들썩임
+            dy -= 30 * s * windup * (1 - cut) * (thrust ? 0 : 1);                           // 치켜들며 솟는다
         }
-        return new double[] { dx, dy };
+        return new double[] { dx, dy, lean };
     }
 
     /* 맞는 순간(또는 기술을 쓰는 순간)에 대상 주위로 퍼지는 파문 */
     private void paintMotionRings(Graphics2D g, long now)
     {
-        motions.removeIf(m -> now - m.start > 900);
+        motions.removeIf(m -> now - m.start > m.length() + 700);
         float s = scale();
         for (Motion m : motions)
         {
@@ -1155,7 +1623,8 @@ class ScenePanel extends JPanel
     {
         float s = scale();
         int top = gy - (int) (Figures.heightOf(c) * s);
-        int tip = Math.max(112, top - (ally ? 22 : 118)) + (int) (4 * Math.sin(now / 170.0));
+        int tip = Math.max(112, top - (c instanceof PotionMage ? (int) (56 * s)
+                : c.getEffects().has(StatusEffect.Type.BAIT) ? (int) (34 * s) : ally ? 22 : 118)) + (int) (4 * Math.sin(now / 170.0));
         int w = (int) (11 * s);
         int[] xs = { x - w, x + w, x };
         int[] ys = { tip - (int) (15 * s), tip - (int) (15 * s), tip };
@@ -1229,70 +1698,34 @@ class ScenePanel extends JPanel
         paintEffects(g, c.getEffects().getAll(), x, y);
     }
 
-    /* 상태 효과를 이름과 남은 턴이 적힌 이름표로 그린다. 한 줄에 다 안 들어가면 다음 줄로 넘긴다. */
+    /* 상태 효과를 아이콘과 남은 턴(중독은 스택)으로 그린다. 자세한 설명은 마우스를 올리면 나온다 */
     private void paintEffects(Graphics2D g, List<StatusEffect> list, int cx, int y)
     {
-        g.setStroke(new BasicStroke(1f));
         g.setFont(CHIP);
         FontMetrics fm = g.getFontMetrics();
-        List<StatusEffect> row = new ArrayList<>();
-        int width = 0;
-        for (int i = 0; i <= list.size(); i++)
+        int perRow = Math.max(1, (barWidth() + 12) / 43);
+        for (int i = 0; i < list.size(); i++)
         {
-            int w = i < list.size() ? fm.stringWidth(chipText(list.get(i))) + 10 : 0;
-            if (i == list.size() || (!row.isEmpty() && width + w > barWidth() + 8))
+            StatusEffect e = list.get(i);
+            int inRow = Math.min(perRow, list.size() - i / perRow * perRow);
+            int x = cx - (inRow * 43 - 3) / 2 + i % perRow * 43;
+            int top = y + i / perRow * 27;
+            boolean bad = e.isDebuff();
+            g.setStroke(new BasicStroke(1.5f));
+            g.setColor(bad ? new Color(0x3E1412) : new Color(0x12331C));
+            g.fillRoundRect(x, top, 40, 24, 8, 8);
+            g.setColor(bad ? new Color(0xE0705E) : new Color(0x7FDB8C));
+            g.drawRoundRect(x, top, 40, 24, 8, 8);
+            boolean endless = e.getType() == StatusEffect.Type.MARK;    // 표적은 턴 수가 없다
+            UnitFx.icon(g, e.getType(), x + (endless ? 20 : 13), top + 12, 17);
+            if (!endless)
             {
-                int x = cx - (width - 3) / 2;
-                for (StatusEffect e : row)
-                {
-                    String t = chipText(e);
-                    int cw = fm.stringWidth(t) + 10;
-                    boolean bad = e.isDebuff();
-                    g.setColor(bad ? new Color(0x6A1E1A) : new Color(0x1F5229));
-                    g.fillRoundRect(x, y, cw, 20, 6, 6);
-                    g.setColor(bad ? new Color(0xE0705E) : new Color(0x7FDB8C));
-                    g.drawRoundRect(x, y, cw, 20, 6, 6);
-                    g.setColor(Color.WHITE);
-                    g.drawString(t, x + 5, y + 15);
-                    x += cw + 3;
-                }
-                row.clear();
-                width = 0;
-                y += 22;
+                String n = String.valueOf(e.getTurnsLeft());
+                g.setColor(Color.WHITE);
+                g.drawString(n, x + 31 - fm.stringWidth(n) / 2, top + 17);
             }
-            if (i < list.size())
-            {
-                row.add(list.get(i));
-                width += w + 3;
-            }
-        }
-    }
-
-    /* 이름표에 쓰는 짧은 글. 턴 수가 정해지지 않은 표적은 이름만 */
-    private static String chipText(StatusEffect e)
-    {
-        String name = shortName(e.getType());
-        return e.getType() == StatusEffect.Type.MARK ? name : name + (e.getType() == StatusEffect.Type.POISON ? " x" : " ") + e.getTurnsLeft();
-    }
-
-    private static String shortName(StatusEffect.Type t)
-    {
-        switch (t)
-        {
-            case STUN:            return "기절";
-            case ATTACK_DOWN:     return "약화";
-            case ATTACK_NULLIFY:  return "공격무효";
-            case INTELLIGENCE_UP: return "지능↑";
-            case DAMAGE_UP:       return "피해↑";
-            case POISON:          return "중독";
-            case BAIT:            return "미끼";
-            case FEAR:            return "공포";
-            case UNTARGETABLE:    return "은신";
-            case TRAP:            return "덫";
-            case IMPRISON:        return "감금";
-            case MARK:            return "표적";
-            case SENTENCE:        return "선고";
-            default:              return "스킬↑";
+            tipAreas.add(new Rectangle(x, top, 40, 24));
+            tipTexts.add("<html><b>" + e.label() + "</b><br>" + e.description() + "</html>");
         }
     }
 
@@ -1540,7 +1973,7 @@ class ScenePanel extends JPanel
 
     private void paintBanner(Graphics2D g, int w, int h, long now)
     {
-        if (banner == null)
+        if (banner == null || now < bannerSince)
         {
             return;
         }

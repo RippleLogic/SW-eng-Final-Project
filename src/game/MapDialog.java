@@ -12,7 +12,6 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
@@ -22,9 +21,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.geom.Ellipse2D;
-import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
-import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.List;
@@ -142,12 +139,6 @@ class MapDialog extends JDialog
     private class MapPanel extends JPanel implements Scrollable
     {
         private BufferedImage land = null;         // 구간별 배경 (한 번만 그려 둔다)
-        // 보스 층 옆에 세워 두는 그림
-        private final Map<Integer, List<Monster>> bosses = Map.of(
-                5, List.of(new CorpseRam()),
-                10, List.of(new ZealotEnforcer(), new Inquisitor()),
-                15, List.of(new FinalBoss()));
-
         MapPanel()
         {
             setBackground(PANEL);
@@ -281,7 +272,6 @@ class MapDialog extends JDialog
             g.setFont(UI);
             center(g, "아래에서 위로 올라갑니다. 어느 길로 갈지 정하세요.", w / 2, 54, PARCH);
 
-            paintBosses(g, rows);
             paintRowLabels(g, rows);
             paintEdges(g, rows);
             long now = System.currentTimeMillis();
@@ -289,9 +279,10 @@ class MapDialog extends JDialog
             {
                 for (StageMap.Node n : row)
                 {
-                    drawNode(g, n.getKind(), x(n), y(n), look(n), n == hover, now);
+                    drawNode(g, n.getKind(), isLast(n.getKind(), rowOf.get(n)), x(n), y(n), look(n), n == hover, now);
                 }
             }
+            paintHere(g);
             paintLegend(g, w, h);
             g.dispose();
         }
@@ -328,25 +319,6 @@ class MapDialog extends JDialog
             }
         }
 
-        private void paintBosses(Graphics2D g, List<List<StageMap.Node>> rows)
-        {
-            long now = System.currentTimeMillis();
-            for (Map.Entry<Integer, List<Monster>> e : bosses.entrySet())
-            {
-                StageMap.Node n = rows.get(e.getKey() - 1).get(0);
-                int bx = x(n) + 150;
-                for (Monster m : e.getValue())
-                {
-                    Graphics2D f = (Graphics2D) g.create();
-                    f.translate(bx, y(n) + 36);
-                    f.scale(-0.36, 0.36);
-                    Figures.draw(f, m, now);
-                    f.dispose();
-                    bx += 70;
-                }
-            }
-        }
-
         private void paintRowLabels(Graphics2D g, List<List<StageMap.Node>> rows)
         {
             g.setFont(UI_BOLD);
@@ -358,8 +330,10 @@ class MapDialog extends JDialog
             }
         }
 
+        /* 층 사이를 잇는 길: 흙길을 구불구불 내고, 지나온 길과 갈 수 있는 길에는 발자국을 찍는다 */
         private void paintEdges(Graphics2D g, List<List<StageMap.Node>> rows)
         {
+            long now = System.currentTimeMillis();
             for (List<StageMap.Node> row : rows)
             {
                 for (StageMap.Node a : row)
@@ -369,36 +343,40 @@ class MapDialog extends JDialog
                         boolean taken = pathIndex.containsKey(a) && pathIndex.containsKey(b)
                                 && pathIndex.get(b) == pathIndex.get(a) + 1;
                         boolean live = a == run.getCurrent() && run.choices().contains(b);
-                        g.setColor(taken ? GOLD : live ? new Color(0x7BE08A) : new Color(0x4A3D30));
-                        g.setStroke(new BasicStroke(taken ? 4f : live ? 3f : 2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                        g.draw(new Line2D.Float(x(a), y(a), x(b), y(b)));
+                        MapArt.trail(g, x(a), y(a), x(b), y(b), taken, live, now);
                     }
                 }
             }
             // 아직 시작 전이면 1층 전체가 시작점이다
             if (run.getCurrent() == null)
             {
-                g.setColor(new Color(0x7BE08A));
-                g.setStroke(new BasicStroke(3f));
-                int base = getHeight() - BOTTOM + 30;
+                int base = getHeight() - BOTTOM + 34;
                 for (StageMap.Node n : run.getMap().getFirstChoices())
                 {
-                    g.draw(new Line2D.Float(getWidth() / 2f, base, x(n), y(n)));
+                    MapArt.trail(g, getWidth() / 2, base, x(n), y(n), false, true, now);
                 }
-                g.setFont(UI_BOLD);
-                center(g, "시작", getWidth() / 2, base + 14, new Color(0x7BE08A));
             }
+        }
+
+        /* 지금 서 있는 곳. 시작 전에는 길이 갈라지는 아래쪽 */
+        private void paintHere(Graphics2D g)
+        {
+            StageMap.Node current = run.getCurrent();
+            int hx = current == null ? getWidth() / 2 : x(current);
+            int hy = current == null ? getHeight() - BOTTOM + 34 : y(current);
+            g.setFont(UI_BOLD);
+            MapArt.here(g, hx, hy, System.currentTimeMillis());
         }
 
         private void paintLegend(Graphics2D g, int w, int h)
         {
-            StageMap.Kind[] kinds = { StageMap.Kind.NORMAL, StageMap.Kind.ELITE, StageMap.Kind.BOSS, StageMap.Kind.EVENT };
-            String[] names = { "일반", "정예", "보스", "이벤트" };
+            StageMap.Kind[] kinds = { StageMap.Kind.NORMAL, StageMap.Kind.ELITE, StageMap.Kind.BOSS, StageMap.Kind.BOSS, StageMap.Kind.EVENT };
+            String[] names = { "일반", "정예", "보스", "최종 보스", "이벤트" };
             int ly = h - 16;
             for (int i = 0; i < kinds.length; i++)
             {
-                int lx = w / 2 - 170 + i * 110;
-                drawNode(g, kinds[i], lx, ly, Look.FUTURE, false, 0, 0.55);
+                int lx = w / 2 - 240 + i * 112;
+                drawNode(g, kinds[i], i == 3, lx, ly, Look.FUTURE, false, 0, 0.55);
                 g.setFont(UI);
                 g.setColor(PARCH);
                 g.drawString(names[i], lx + 26, ly + 4);
@@ -406,13 +384,18 @@ class MapDialog extends JDialog
         }
     }
 
-    /* 노드 하나. 모양은 종류로, 밝기와 테두리는 상태로 구분한다. */
-    private static void drawNode(Graphics2D g, StageMap.Kind kind, int cx, int cy, Look look, boolean hover, long now)
+    private static boolean isLast(StageMap.Kind kind, int row)
     {
-        drawNode(g, kind, cx, cy, look, hover, now, 1.0);
+        return kind == StageMap.Kind.BOSS && row == StageMap.LAST_LEVEL - 1;
     }
 
-    private static void drawNode(Graphics2D g, StageMap.Kind kind, int cx, int cy, Look look, boolean hover, long now,
+    /* 노드 하나. 모양은 종류로, 밝기와 테두리는 상태로 구분한다. */
+    private static void drawNode(Graphics2D g, StageMap.Kind kind, boolean last, int cx, int cy, Look look, boolean hover, long now)
+    {
+        drawNode(g, kind, last, cx, cy, look, hover, now, 1.0);
+    }
+
+    private static void drawNode(Graphics2D g, StageMap.Kind kind, boolean last, int cx, int cy, Look look, boolean hover, long now,
                                  double size)
     {
         double r = (kind == StageMap.Kind.BOSS ? 26 : 18) * size;
@@ -420,7 +403,7 @@ class MapDialog extends JDialog
         switch (kind)
         {
             case ELITE: base = new Color(0xC0392B); break;
-            case BOSS:  base = new Color(0xD98E1F); break;
+            case BOSS:  base = new Color(last ? 0x5A0814 : 0x8A1420); break;
             case EVENT:  base = new Color(0x4FA860); break;
             default:    base = new Color(0x9C8E6E); break;
         }
@@ -443,48 +426,16 @@ class MapDialog extends JDialog
             g.draw(new Ellipse2D.Double(cx - r - 7, cy - r - 7, (r + 7) * 2, (r + 7) * 2));
         }
 
-        java.awt.Shape shape;
-        switch (kind)
-        {
-            case ELITE:
-                shape = new Polygon(new int[] { cx, (int) (cx + r * 1.2), cx, (int) (cx - r * 1.2) },
-                        new int[] { (int) (cy - r * 1.35), cy, (int) (cy + r * 1.35), cy }, 4);
-                break;
-            case BOSS:
-                shape = star(cx, cy, r * 1.25, r * 0.55);
-                break;
-            case EVENT:
-                shape = new RoundRectangle2D.Double(cx - r, cy - r, r * 2, r * 2, 8, 8);
-                break;
-            default:
-                shape = new Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2);
-                break;
-        }
+        double badge = r * 1.12;
+        java.awt.Shape shape = new Ellipse2D.Double(cx - badge, cy - badge, badge * 2, badge * 2);
         java.awt.Composite old = g.getComposite();
         g.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
-        g.setColor(fill);
+        g.setPaint(new GradientPaint(cx, (float) (cy - badge), fill, cx, (float) (cy + badge), fill.darker().darker()));
         g.fill(shape);
         g.setColor(line);
         g.setStroke(new BasicStroke(look == Look.FUTURE ? 1.5f : 2.5f));
         g.draw(shape);
-        // 안쪽 표시
-        g.setColor(new Color(0, 0, 0, 120));
-        if (kind == StageMap.Kind.EVENT)
-        {
-            g.setColor(Color.WHITE);
-            g.setStroke(new BasicStroke(3f));
-            g.draw(new Line2D.Double(cx - r * 0.5, cy, cx + r * 0.5, cy));
-            g.draw(new Line2D.Double(cx, cy - r * 0.5, cx, cy + r * 0.5));
-        }
-        else if (kind == StageMap.Kind.NORMAL)
-        {
-            g.fill(new Ellipse2D.Double(cx - r * 0.35, cy - r * 0.35, r * 0.7, r * 0.7));
-        }
-        else if (kind == StageMap.Kind.ELITE)
-        {
-            g.fill(new Polygon(new int[] { cx, (int) (cx + r * 0.45), cx, (int) (cx - r * 0.45) },
-                    new int[] { (int) (cy - r * 0.6), cy, (int) (cy + r * 0.6), cy }, 4));
-        }
+        MapArt.emblem(g, kind, last, cx, cy, r);
         if (look == Look.VISITED)
         {
             Path2D check = new Path2D.Double();
@@ -499,18 +450,6 @@ class MapDialog extends JDialog
             g.draw(check);
         }
         g.setComposite(old);
-    }
-
-    private static Polygon star(int cx, int cy, double outer, double inner)
-    {
-        Polygon p = new Polygon();
-        for (int i = 0; i < 10; i++)
-        {
-            double radius = i % 2 == 0 ? outer : inner;
-            double angle = -Math.PI / 2 + i * Math.PI / 5;
-            p.addPoint((int) Math.round(cx + radius * Math.cos(angle)), (int) Math.round(cy + radius * Math.sin(angle)));
-        }
-        return p;
     }
 
     private static void center(Graphics2D g, String text, int cx, int baseline, Color color)

@@ -286,6 +286,9 @@ public class GameWindow extends JFrame
         logArea.setText("");
         run = new Run(new ArrayList<>(party));
         updateGold();
+        session = null;
+        stageLabel.setText("");
+        scene.reset(1);          // 지도를 고르는 동안 지난 전투나 임시 배경이 보이지 않게
         showScreen("battle");
         pickStage();         // 처음에는 낄 장비가 없으니 장비 창 없이 지도부터
     }
@@ -380,7 +383,7 @@ public class GameWindow extends JFrame
         List<GameDialog.Choice> choices = new ArrayList<>();
         for (Equipment e : options)
         {
-            choices.add(new GameDialog.Choice(e.getGrade().name() + "  " + e.getName(),
+            choices.add(GameDialog.Choice.item(e, e.getGrade().name() + "  " + e.getName(),
                     e.getSlot().label() + (e.getFamily() != null ? " · " + e.getFamily().label() + " 계열" : " · 모든 직업") + "\n" + e.describe(), null));
         }
         String who = run.getCurrent() != null && run.getCurrent().getKind() == StageMap.Kind.BOSS ? "보스" : "정예";
@@ -488,7 +491,7 @@ public class GameWindow extends JFrame
                 scene.announce(e.getActor() + "  대기", GOLD);
                 break;
             case COMBINED_ATTACK:
-                strikeMotion(actor, target, 300);        // 먼저 공격한 아군 뒤에 이어서 공격한다
+                strikeMotion(actor, target, Math.max(300, scene.busyFor() - 250));        // 먼저 공격한 아군 뒤에 이어서 공격한다
                 scene.callout("합동 공격", new Color(0xD9A441));
                 scene.announce(e.getActor() + "  —  합동 공격  →  " + e.getTarget(), new Color(0xD9A441));
                 break;
@@ -521,7 +524,17 @@ public class GameWindow extends JFrame
                 scene.announce(text, enemyColor);
                 break;
             }
+            case PASSIVE_TRIGGERED:
+                if (e.getDetail().startsWith("공허 장판"))
+                {
+                    scene.fieldPulse(e.getActor());
+                }
+                break;
             case TURN_SKIPPED:
+                if ("TRAP".equals(e.getDetail()))
+                {
+                    scene.trapSnap(actor);
+                }
                 scene.announce("TRAP".equals(e.getDetail()) ? e.getActor() + "  덫에 걸림  —  공격이 취소된다"
                         : "IMPRISON".equals(e.getDetail()) ? e.getActor() + "  감금  —  행동하지 못한다"
                         : "FEAR".equals(e.getDetail()) ? e.getActor() + "  공포  —  행동하지 못한다"
@@ -532,33 +545,33 @@ public class GameWindow extends JFrame
         }
     }
 
-/* 활과 마법을 쓰는 쪽은 제자리에서 쏘고, 나머지는 달려들어 벤다 */
-private void strikeMotion(Combatant actor, Combatant target, long delay)
-{
-    NormalMob.Kind mob = actor instanceof NormalMob ? ((NormalMob) actor).getKind() : null;
-    if (actor instanceof TrapHunter || mob == NormalMob.Kind.CROSSBOWMAN)
+    /* 활과 마법을 쓰는 쪽은 제자리에서 쏘고, 나머지는 달려들어 벤다 */
+    private void strikeMotion(Combatant actor, Combatant target, long delay)
     {
-        scene.shoot(actor, target, "arrow", new Color(0xFFE6B8), delay);
+        NormalMob.Kind mob = actor instanceof NormalMob ? ((NormalMob) actor).getKind() : null;
+        if (actor instanceof TrapHunter || mob == NormalMob.Kind.CROSSBOWMAN)
+        {
+            scene.shoot(actor, target, "arrow", new Color(0xFFE6B8), delay);
+        }
+        else if (actor instanceof Priest)
+        {
+            scene.shoot(actor, target, "orb", new Color(0xFFD566), delay);
+        }
+        else if (actor instanceof Necromancer)
+        {
+            scene.shoot(actor, target, "orb", new Color(0xA877F0), delay);
+        }
+        else if (mob == NormalMob.Kind.CHOIR || actor instanceof Inquisitor)
+        {
+            scene.shoot(actor, target, "orb", new Color(0xE0503F), delay);
+        }
+        else
+        {
+            scene.attack(actor, target, delay);
+        }
     }
-    else if (actor instanceof Priest)
-    {
-        scene.shoot(actor, target, "orb", new Color(0xFFD566), delay);
-    }
-    else if (actor instanceof Necromancer)
-    {
-        scene.shoot(actor, target, "orb", new Color(0xA877F0), delay);
-    }
-    else if (mob == NormalMob.Kind.CHOIR || actor instanceof Inquisitor)
-    {
-        scene.shoot(actor, target, "orb", new Color(0xE0503F), delay);
-    }
-    else
-    {
-        scene.attack(actor, target, delay);
-    }
-}
 
-private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
+    private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
     {
         String text = e.getActor() + "  —  " + e.getDetail();
         String element = actor instanceof Paladin || actor instanceof Priest || actor instanceof LightKnight ? "holy"
@@ -715,8 +728,9 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
         switch (session.getPhase())
         {
             case ENEMY:
-                enemyTimer.restart();
-                break;
+            enemyTimer.setInitialDelay(Math.max(850, scene.busyFor() + 400));   // 앞의 동작을 다 보여 준 뒤에
+            enemyTimer.restart();
+            break;
             case OVER:
                 endStage();
                 break;
@@ -764,7 +778,7 @@ private void skillMotion(BattleEvent e, Combatant actor, Combatant target)
     private void showEndLater(boolean cleared)
     {
         Run finished = run;
-        Timer timer = new Timer(2200, e ->
+        Timer timer = new Timer(2200 + scene.busyFor(), e ->
         {
             if (run == finished)
             {

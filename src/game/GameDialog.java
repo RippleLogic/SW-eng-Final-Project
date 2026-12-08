@@ -38,6 +38,15 @@ final class GameDialog extends JDialog
         final String label;
         final String detail;
         final Combatant figure;
+        javax.swing.Icon icon = null;       // 장비 아이콘
+
+        /* 장비를 고르는 선택지 */
+        static Choice item(Equipment equipment, String label, String detail, Combatant figure)
+        {
+            Choice choice = new Choice(label, detail, figure);
+            choice.icon = GearIcons.of(equipment, 54);
+            return choice;
+        }
 
         Choice(String label, String detail, Combatant figure)
         {
@@ -186,6 +195,10 @@ final class GameDialog extends JDialog
             this.choice = choice;
             setPreferredSize(choice.figure != null ? new Dimension(160, 220)
                     : choice.detail != null ? new Dimension(210, 120) : new Dimension(130, 42));
+            if (choice.icon != null)
+            {
+                setPreferredSize(new Dimension(230, 200));
+            }
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
@@ -218,6 +231,11 @@ final class GameDialog extends JDialog
                 Figures.draw(f, choice.figure, 0);
                 f.dispose();
                 y = h - 24;
+            }
+            if (choice.icon != null)
+            {
+                choice.icon.paintIcon(this, g, (w - choice.icon.getIconWidth()) / 2, 14);
+                y = 94;
             }
             g.setFont(Fonts.ui(Font.BOLD, 17));
             centered(g, choice.label, w, y, hover ? new Color(0xF2D27A) : PARCH);

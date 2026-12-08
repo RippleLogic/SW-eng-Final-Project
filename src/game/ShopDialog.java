@@ -12,7 +12,6 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
-import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.List;
@@ -187,18 +186,14 @@ class ShopDialog extends JDialog
             g.setStroke(new BasicStroke(hover ? 3f : 1.5f));
             g.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
 
-            // 등급 보석
+            // 장비 아이콘과 등급
             int cx = w / 2;
             int r = Math.min(20, h / 7);
             int cy = r + 12;
-            Polygon gem = new Polygon(new int[] { cx, cx + r, cx + r, cx, cx - r, cx - r },
-                    new int[] { cy - r - 4, cy - r / 2, cy + r / 2, cy + r + 4, cy + r / 2, cy - r / 2 }, 6);
-            g.setPaint(new GradientPaint(cx - r, cy - r, grade, cx + r, cy + r, grade.darker().darker()));
-            g.fill(gem);
-            g.setColor(grade.brighter());
-            g.draw(gem);
-            g.setFont(Fonts.title(24));
-            text(g, item.getGrade().name(), cx, cy + 8, Color.WHITE);
+            int size = r * 2 + 10;
+            GearIcons.draw(g, item, cx - size / 2, cy - size / 2, size);
+            g.setFont(Fonts.title(18));
+            text(g, item.getGrade().name(), cx + size / 2 + 12, cy + 6, grade);
 
             // 이름, 부위와 계열, 올려 주는 능력치 (두 개씩 한 줄)
             Color dim = new Color(0x8A8078);
