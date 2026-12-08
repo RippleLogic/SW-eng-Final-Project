@@ -31,8 +31,8 @@ public class Necromancer extends PartyMember
         });
 
         // 내가 서 있는 자리에서 앞으로 파도가 퍼져 내 앞의 아군(나 포함)과 모든 적에게 닿는다.
-        // 아군은 체력이 자기 지능보다 낮으면 자기 지능만큼 회복하고, 적은 내 지능의 60% 마법 피해를 받는다.
-        addSkill(new Skill("순환의 파도", 100, 4, Skill.Target.ALL_ENEMIES)
+        // 아군은 지금 가진 마나가 체력보다 많으면 (현재 마나 / 최대 마나) 비율만큼의 체력까지 회복하고, 적은 내 지능의 60% 마법 피해를 받는다.
+        addSkill(new Skill("순환의 파도", 100, 5, Skill.Target.ALL_ENEMIES)
         {
             @Override
             protected void apply(PartyMember user, Battle battle, Combatant target)
@@ -41,9 +41,15 @@ public class Necromancer extends PartyMember
                 for (int i = 0; i <= allies.indexOf(user); i++)
                 {
                     PartyMember ally = allies.get(i);
-                    if (!ally.isDead() && ally.getHealthPoint() < ally.getIntelligence())
+                    if (!ally.isDead() && ally.getMaxMana() > 0 && ally.getMana() > ally.getHealthPoint())
                     {
-                        ally.heal(user.healOf(ally.getIntelligence()));
+                        // 마나가 60% 남았다면 체력도 최대 체력의 60%까지만 채운다
+                        int goal = ally.getMaxHealth() * ally.getMana() / ally.getMaxMana();
+                        int missing = goal - ally.getHealthPoint();
+                        if (missing > 0)
+                        {
+                            ally.heal(Math.min(missing, user.healOf(missing)));
+                        }
                     }
                 }
                 int damage = user.damageOf(user.getIntelligence() * 60 / 100);

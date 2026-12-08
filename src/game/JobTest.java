@@ -464,22 +464,32 @@ public class JobTest
         Dummy w2 = new Dummy("적2", 500, 0);
         Battle wb = new Battle(new ArrayList<>(List.of(wavePal, waveNc, wavePriest)), new ArrayList<>(List.of(w1, w2)));
         wb.start();
-        wavePal.setHealthPoint(5);        // 체력 5 < 자기 지능 10: 지능만큼(10) 회복, 최대 체력 10까지
-        waveNc.setHealthPoint(30);        // 체력 30 < 지능 70: 70 회복, 최대 체력 70까지
+        wavePal.setHealthPoint(5);        // 마나 100/100 > 체력 5: 최대 체력의 100%(10)까지 회복
+        waveNc.setHealthPoint(30);        // 마나 200/300(스킬 비용을 낸 뒤) > 체력 30: 최대 체력 70의 2/3인 46까지 회복
         wavePriest.setHealthPoint(5);     // 뒤에 있는 아군에게는 닿지 않는다
-        check("순환의 파도: 마나 100, 쿨타임 4", waveNc.getSkills().get(1).use(waveNc, wb, null) && waveNc.getMana() == 200);
-        check("순환의 파도: 앞의 아군과 본인은 체력이 지능보다 낮으면 회복 (최대 체력 초과 불가)",
-                wavePal.getHealthPoint() == 10 && waveNc.getHealthPoint() == 70);
+        check("순환의 파도: 마나 100, 쿨타임 5", waveNc.getSkills().get(1).use(waveNc, wb, null) && waveNc.getMana() == 200);
+        check("순환의 파도: 앞의 아군과 본인은 마나가 체력보다 많으면 마나 비율만큼의 체력까지 회복 (성기사 100% = 10, 군주 2/3 = 46)",
+                wavePal.getHealthPoint() == 10 && waveNc.getHealthPoint() == 46);
         check("순환의 파도: 뒤에 있는 아군에게는 닿지 않는다", wavePriest.getHealthPoint() == 5);
         check("순환의 파도: 모든 적에게 지능 70의 60%(42) 마법 피해", w1.hp == 458 && w2.hp == 458);
-        wavePal.setHealthPoint(10);
+        wavePal.setHealthPoint(4);
+        wavePal.setMana(4);               // 마나 4 = 체력 4: 마나가 더 많지 않으니 회복하지 않는다
         waveNc.endBattle();
         waveNc.getSkills().get(1).use(waveNc, wb, null);
-        check("순환의 파도: 체력이 지능 이상이면 회복하지 않는다 (체력 10, 지능 10)", wavePal.getHealthPoint() == 10);
+        check("순환의 파도: 마나가 체력보다 많지 않으면(같아도) 회복하지 않는다", wavePal.getHealthPoint() == 4);
+        wavePal.setMana(3);
+        waveNc.endBattle();
+        waveNc.getSkills().get(1).use(waveNc, wb, null);
+        check("순환의 파도: 마나가 체력보다 적으면 회복하지 않는다", wavePal.getHealthPoint() == 4);
+        wavePal.setHealthPoint(2);
+        wavePal.setMana(60);              // 마나 60/100 > 체력 2: 최대 체력 10의 60%인 6까지만 회복
+        waveNc.endBattle();
+        waveNc.getSkills().get(1).use(waveNc, wb, null);
+        check("순환의 파도: 마나가 60%면 체력도 최대 체력의 60%까지만 회복한다", wavePal.getHealthPoint() == 6);
         waveNc.endBattle();
         waveNc.getSkills().get(2).use(waveNc, wb, w1);
         check("노화: 마나 70, 지능의 30%(21) 마법 피해와 공격력 -60% 2턴",
-                w1.hp == 458 - 42 - 21 && near(w1.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.6)
+                w1.hp == 458 - 42 - 42 - 42 - 21 && near(w1.getEffects().total(StatusEffect.Type.ATTACK_DOWN), 0.6)
                 && w1.getEffects().getAll().get(0).getTurnsLeft() == 2);
 
         // --- 다락방 의사 ---
