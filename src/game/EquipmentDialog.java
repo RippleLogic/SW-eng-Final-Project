@@ -136,7 +136,7 @@ class EquipmentDialog extends JDialog
         for (Equipment e : items)
         {
             JButton b = new JButton(html(e));
-            b.setIcon(GearIcons.of(e, 40));
+            b.setIcon(GearIcons.of(e, 52));
             b.setIconTextGap(10);
             b.setFocusable(false);
             b.setHorizontalAlignment(SwingConstants.LEFT);
@@ -185,7 +185,7 @@ class EquipmentDialog extends JDialog
             b.setHorizontalAlignment(SwingConstants.LEFT);
             if (worn != null)
             {
-                b.setIcon(GearIcons.of(worn, 36));
+                b.setIcon(GearIcons.of(worn, 46));
                 b.setIconTextGap(8);
             }
             b.setForeground(worn == null ? new Color(0xA89E86) : ShopDialog.gradeColor(worn.getGrade()));

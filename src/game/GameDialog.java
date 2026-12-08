@@ -44,7 +44,7 @@ final class GameDialog extends JDialog
         static Choice item(Equipment equipment, String label, String detail, Combatant figure)
         {
             Choice choice = new Choice(label, detail, figure);
-            choice.icon = GearIcons.of(equipment, 54);
+            choice.icon = GearIcons.of(equipment, 68);
             return choice;
         }
 
@@ -197,7 +197,7 @@ final class GameDialog extends JDialog
                     : choice.detail != null ? new Dimension(210, 120) : new Dimension(130, 42));
             if (choice.icon != null)
             {
-                setPreferredSize(new Dimension(230, 200));
+                setPreferredSize(new Dimension(230, 214));
             }
             setContentAreaFilled(false);
             setBorderPainted(false);
@@ -235,7 +235,7 @@ final class GameDialog extends JDialog
             if (choice.icon != null)
             {
                 choice.icon.paintIcon(this, g, (w - choice.icon.getIconWidth()) / 2, 14);
-                y = 94;
+                y = 106;
             }
             g.setFont(Fonts.ui(Font.BOLD, 17));
             centered(g, choice.label, w, y, hover ? new Color(0xF2D27A) : PARCH);

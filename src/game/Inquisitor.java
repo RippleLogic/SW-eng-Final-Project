@@ -3,8 +3,8 @@ package game;
 import java.util.ArrayList;
 import java.util.List;
 
-/* 10층 보스의 후열: 이단 심문관. 아군 전체 심문(공격) -> 참회의 선고 -> 집행자에게 방어도 부여를 반복한다.
-   광신도 집행자가 먼저 쓰러지면 각성해서 피해가 50% 늘고 매 턴 아군 전체를 공격한다. 수치는 임시값이다. */
+/* 10층 보스의 후열: 이단 심문관. 아군 전체 심문(공격) -> 참회의 선고 -> 처형자에게 방어도 부여를 반복한다.
+   맹목의 처형자가 먼저 쓰러지면 각성해서 피해가 50% 늘고 매 턴 아군 전체를 공격한다. 수치는 임시값이다. */
 public class Inquisitor extends Monster implements BossArt
 {
     private static final int GRANT_ARMOR = 20;
@@ -62,7 +62,7 @@ public class Inquisitor extends Monster implements BossArt
     {
         if (intentType() == Intent.BUFF)
         {
-            return "집행자 방어도 부여";
+            return "처형자 방어도 부여";
         }
         return intentType() == Intent.DEBUFF ? "참회의 선고" : super.intent();
     }

@@ -1,6 +1,6 @@
 package game;
 
-/* 10층 보스의 전열: 광신도 집행자. 전열 공격 두 번 뒤에 강타한다.
+/* 10층 보스의 전열: 맹목의 처형자. 전열 공격 두 번 뒤에 강타한다.
    이단 심문관이 먼저 쓰러지면 각성해서 피해가 50% 늘어난다. 수치는 임시값이다. */
 public class ZealotEnforcer extends Monster implements BossArt
 {
@@ -9,7 +9,7 @@ public class ZealotEnforcer extends Monster implements BossArt
 
     public ZealotEnforcer()
     {
-        super("광신도 집행자", Grade.MID_BOSS, 380, 30, 24);
+        super("맹목의 처형자", Grade.MID_BOSS, 380, 30, 24);
     }
 
     @Override

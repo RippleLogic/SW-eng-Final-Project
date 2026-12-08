@@ -502,7 +502,15 @@ public class GameWindow extends JFrame
                 String text = e.getActor() + "  —  " + e.getDetail();
                 if (m.intentType().isAttack() && victim != null)
                 {
+                    // 강타, 저격, 처형처럼 예고하는 큰 공격은 기술처럼 보여 준다
+                    String big = e.getDetail().startsWith("처형") ? "처형" : m.intentType() == Monster.Intent.HEAVY_ATTACK ? "강타"
+                            : m.intentType() == Monster.Intent.SNIPE ? "저격" : null;
+                    if (big != null)
+                    {
+                        scene.skill(m, big, "enemy");
+                    }
                     strikeMotion(m, victim, 0);
+                    scene.skillDone();
                     if (m.intentHits() > 1)
                     {
                         scene.flurry(victim, m.intentHits());
@@ -576,6 +584,18 @@ public class GameWindow extends JFrame
         String text = e.getActor() + "  —  " + e.getDetail();
         String element = actor instanceof Paladin || actor instanceof Priest || actor instanceof LightKnight ? "holy"
                 : actor instanceof PressureTank || actor instanceof Necromancer || actor instanceof Executioner ? "dark" : "human";
+        boolean potion = e.getDetail().startsWith("물약 던지기");     // 다락방 의사의 기본 공격
+        if (!potion)
+        {
+            scene.skill(actor, e.getDetail(), element);
+        }
+        if (e.getDetail().equals("순환의 파도"))
+        {
+            scene.tide(actor);
+            scene.skillDone();
+            scene.announce(text + "  →  적 전체", GOLD);
+            return;
+        }
         if (e.getDetail().startsWith("물약 던지기") && target != null)
         {
             scene.shoot(actor, target, "flask", new Color(target instanceof Monster ? 0xA6D83A : 0x58D890), 0);
@@ -616,6 +636,7 @@ public class GameWindow extends JFrame
             }
             text += foes ? "  →  적 전체" : self ? "" : "  →  아군 전체";
         }
+        scene.skillDone();
         scene.announce(text, GOLD);
     }
 
