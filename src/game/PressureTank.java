@@ -11,6 +11,7 @@ import java.util.List;
 public class PressureTank extends PartyMember
 {
     private static final int MAX_RANGE = 3;
+    static final double FIELD_RATE = 1.0;      // 장판 피해 = 지능 x 이 값 (자동 플레이로 맞춘 임시 값)
 
     private int fieldRange = 1;   // 장판이 닿는 적의 수
     private int spirit = 0;       // 정신력: 장판으로 회복한 양이 쌓이는 전용 자원
@@ -18,6 +19,7 @@ public class PressureTank extends PartyMember
     public PressureTank(String name)
     {
         super(name, 100, 50, 150, 10, 30, 0);
+        setFamily(Equipment.Family.STRENGTH);
         setPassive("공허 장판");
 
         // 정신력의 30%를 소모해 같은 양의 마나를 회복한다
@@ -93,7 +95,7 @@ public class PressureTank extends PartyMember
         return "정신력 " + spirit;
     }
 
-    /* 패시브: 공허 장판. 피해는 지능의 절반인 마법 피해다. 탱커가 기절해도 발동한다. */
+    /* 패시브: 공허 장판. 피해는 지능만큼의 마법 피해다. 탱커가 기절해도 발동한다. */
     @Override
     public void onTurnEnd()
     {
@@ -109,7 +111,7 @@ public class PressureTank extends PartyMember
                 hit.add(e);
             }
         }
-        int each = damageOf(getIntelligence() / 2);
+        int each = damageOf((int) (getIntelligence() * FIELD_RATE));
         for (Combatant e : hit)
         {
             e.takeMagicDamage(each);

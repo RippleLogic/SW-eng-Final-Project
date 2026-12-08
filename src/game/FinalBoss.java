@@ -252,7 +252,7 @@ public class FinalBoss extends Monster implements BossArt
             summoning = true;
             step = 0;
             getEffects().clear();
-            revive(SECOND_HEALTH);
+            revive(scaledHealth(SECOND_HEALTH));
         }
         else if (servant != null)
         {

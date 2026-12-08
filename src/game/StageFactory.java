@@ -18,6 +18,43 @@ public final class StageFactory
     {
     }
 
+    // 난이도 (자동 플레이 250판으로 맞춘 값): 일반 몬스터는 처음부터 체력 1.8배, 피해 1.6배이고, 한 층 오를 때마다 체력 +8%, 피해 +6%씩 더 강해진다.
+    // 정예는 일반과 같은 배율이다. 보스는 층별 배율을 따로 둔다. 모두 조정하기 쉽도록 한곳에 모았다.
+    static final double NORMAL_HP = 1.8;
+    static final double NORMAL_DAMAGE = 1.6;
+    static final double HP_PER_FLOOR = 0.08;
+    static final double DAMAGE_PER_FLOOR = 0.06;
+    static final double ELITE_HP = 1.0;
+    static final double ELITE_DAMAGE = 1.0;
+    // 보스별 {체력 배율, 피해 배율}: 5층, 10층(둘이 함께 나온다), 15층
+    static final double[] BOSS_5 = { 1.55, 1.3 };
+    static final double[] BOSS_10 = { 1.0, 1.0 };
+    static final double[] BOSS_15 = { 1.6, 1.35 };
+
+    /* 층과 등급에 맞게 체력과 피해를 키운다 */
+    private static List<Monster> scaled(List<Monster> monsters, int level)
+    {
+        for (Monster m : monsters)
+        {
+            double floorHp = NORMAL_HP * (1 + HP_PER_FLOOR * (level - 1));
+            double floorDamage = NORMAL_DAMAGE * (1 + DAMAGE_PER_FLOOR * (level - 1));
+            switch (m.getGrade())
+            {
+                case ELITE:
+                    m.scale(floorHp * ELITE_HP, floorDamage * ELITE_DAMAGE);
+                    break;
+                case NORMAL:
+                    m.scale(floorHp, floorDamage);
+                    break;
+                default:
+                    double[] boss = level == 5 ? BOSS_5 : level == 10 ? BOSS_10 : BOSS_15;
+                    m.scale(boss[0], boss[1]);
+                    break;
+            }
+        }
+        return monsters;
+    }
+
     /* 1층은 적 2마리, 그 뒤는 3마리. */
     public static List<Monster> create(StageMap.Node node, Random random)
     {
@@ -29,9 +66,9 @@ public final class StageFactory
         {
             if (node.getLevel() == 10)
             {
-                return new ArrayList<>(List.of(new ZealotEnforcer(), new Inquisitor()));   // 앞쪽이 전열
+                return scaled(new ArrayList<>(List.of(new ZealotEnforcer(), new Inquisitor())), node.getLevel());   // 앞쪽이 전열
             }
-            return new ArrayList<>(List.of(node.getLevel() == 5 ? new CorpseRam() : new FinalBoss()));
+            return scaled(new ArrayList<>(List.of(node.getLevel() == 5 ? new CorpseRam() : new FinalBoss())), node.getLevel());
         }
 
         int size = node.getLevel() == 1 ? 2 : 3;
@@ -65,6 +102,6 @@ public final class StageFactory
                 monsters.add(new EliteMob(kind));
             }
         }
-        return monsters;
+        return scaled(monsters, node.getLevel());
     }
 }

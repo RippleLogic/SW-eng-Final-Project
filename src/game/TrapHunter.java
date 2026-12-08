@@ -11,6 +11,7 @@ public class TrapHunter extends PartyMember
     public TrapHunter(String name)
     {
         super(name, 70, 30, 100, 40, 20, 50);
+        setFamily(Equipment.Family.AGILITY);
         setPassive("약점 포착");
 
         // 화살 3발을 무작위 적에게 쏜다. 맞은 적은 2턴 동안 중독된다 (턴마다 지능의 50% 마법 피해)

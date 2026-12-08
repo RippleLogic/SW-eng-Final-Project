@@ -655,18 +655,18 @@ public class BattleSessionTest
         manaParty.get(0).setMana(50);
         BattleSession s21 = new BattleSession(manaParty, mobs(new Elite1()), msg -> { }, fixed(true));
         s21.basicAttack();
-        check("마나 회복: 기본 공격을 마치면 마나 +2 (50 -> 52)", manaParty.get(0).getMana() == 52);
+        check("마나 회복: 기본 공격을 마치면 마나 +5 (50 -> 55)", manaParty.get(0).getMana() == 55);
         toPlayer(s21);
         manaParty.get(1).setMana(0);
         s21.useSkill(manaParty.get(1).getSkills().get(0), manaParty.get(0));   // 마나 소모 30 (사제는 0이라 못 씀)
         check("마나 회복: 마나가 모자라 못 쓴 스킬은 행동으로 치지 않는다", manaParty.get(1).getMana() == 0 && s21.current() == manaParty.get(1));
         s21.basicAttack();
-        check("마나 회복: 마나가 0이어도 행동을 마치면 +2", manaParty.get(1).getMana() == 2);
+        check("마나 회복: 마나가 0이어도 행동을 마치면 +5", manaParty.get(1).getMana() == 5);
         List<PartyMember> stunnedMana = party();
         stunnedMana.get(0).setMana(50);
         stunnedMana.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
         new BattleSession(stunnedMana, mobs(new Elite1()), msg -> { }, fixed(true));
-        check("마나 회복: 기절해서 건너뛴 턴에도 +2", stunnedMana.get(0).getMana() == 52);
+        check("마나 회복: 기절해서 건너뛴 턴에도 +5", stunnedMana.get(0).getMana() == 55);
         List<PartyMember> fullMana = party();
         BattleSession s22 = new BattleSession(fullMana, mobs(new Elite1()), msg -> { }, fixed(true));
         s22.basicAttack();
@@ -686,7 +686,7 @@ public class BattleSessionTest
 
         // --- 턴 종료 패시브: 압력솥 탱커의 장판이 전투 기록에 남는다 ---
         List<PartyMember> tankParty = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
-        BattleSession s17 = new BattleSession(tankParty, mobs(new Mob1()), msg -> { }, fixed(true));
+        BattleSession s17 = new BattleSession(tankParty, mobs(new SturdyMob()), msg -> { }, fixed(true));
         s17.basicAttack();
         BattleEvent fieldEvent = null;
         boolean fieldDamageLogged = false;
@@ -696,21 +696,21 @@ public class BattleSessionTest
             {
                 fieldEvent = fe;
             }
-            if (fe.getType() == BattleEvent.Type.HEALTH_CHANGED && fe.getTarget().equals("일반몹1"))
+            if (fe.getType() == BattleEvent.Type.HEALTH_CHANGED && fe.getTarget().equals("튼튼한 적"))
             {
                 fieldDamageLogged = true;
             }
         }
-        check("턴 종료 패시브: 탱커의 행동이 끝나면 장판 발동이 기록된다", fieldEvent != null && fieldEvent.getValue() == 15);
-        check("턴 종료 패시브: 장판 피해(기본 공격 10 + 15)로 체력 변화가 기록된다",
-                fieldDamageLogged && s17.getMonsters().get(0).getHealth() == 5);
+        check("턴 종료 패시브: 탱커의 행동이 끝나면 장판 발동이 기록된다", fieldEvent != null && fieldEvent.getValue() == 30);
+        check("턴 종료 패시브: 장판 피해(기본 공격 10 + 장판 30)로 체력 변화가 기록된다",
+                fieldDamageLogged && s17.getMonsters().get(0).getHealth() == 160);
 
         // --- 기절한 압력솥 탱커의 장판도 발동한다 ---
         List<PartyMember> stunTank = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
         stunTank.get(0).receiveEffect(new StatusEffect(StatusEffect.Type.STUN, 0, 1));
-        BattleSession s19 = new BattleSession(stunTank, mobs(new Mob1()), msg -> { }, fixed(true));
-        check("기절한 탱커: 행동은 건너뛰지만 장판이 적에게 15 피해",
-                s19.getMonsters().get(0).getHealth() == 15 && s19.getPhase() == BattleSession.Phase.ENEMY);
+        BattleSession s19 = new BattleSession(stunTank, mobs(new SturdyMob()), msg -> { }, fixed(true));
+        check("기절한 탱커: 행동은 건너뛰지만 장판이 적에게 30 피해",
+                s19.getMonsters().get(0).getHealth() == 170 && s19.getPhase() == BattleSession.Phase.ENEMY);
         Monster nearDead = new Mob1();
         nearDead.takeDamage(20);   // 체력 10
         List<PartyMember> stunTank2 = new ArrayList<>(List.of(new PressureTank("탱커"), new Paladin("팔라딘"), new Priest("사제")));
@@ -891,7 +891,7 @@ public class BattleSessionTest
                 mobs(new Mob1()), msg -> { }, fixed(true));
         Skill wall = s18.current().getSkills().get(1);
         check("자신 대상 스킬: 대상을 고르지 않는다", !wall.needsTarget() && s18.useSkill(wall, null));
-        check("자신 대상 스킬: 방어도가 생긴다", s18.getAllies().get(0).getTempArmor() == 80);
+        check("자신 대상 스킬: 방어도가 생긴다", s18.getAllies().get(0).getTempArmor() == 120);
 
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures > 0)

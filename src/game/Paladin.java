@@ -8,6 +8,7 @@ public class Paladin extends PartyMember
     public Paladin(String name)
     {
         super(name, 10, 90, 100, 50, 10, 0);
+        setFamily(Equipment.Family.STRENGTH);
         setPassive("빛의 가호");
 
         addSkill(new Skill("심판", 20, 2, Skill.Target.ENEMY)

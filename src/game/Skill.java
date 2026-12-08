@@ -122,7 +122,7 @@ public abstract class Skill
     {
         user.setMana(user.getMana() - manaCost);
         // 사용한 턴의 endTurn에서도 1 줄어드므로 +1해야 다음 cooldown턴 동안 막힌다
-        cooldownLeft = cooldown + 1;
+        cooldownLeft = Math.max(0, cooldown - user.getCooldownCut()) + 1;      // A등급 장신구: 쿨타임 -1
     }
 
     /* target은 대상을 고르는 스킬(ENEMY, ALLY)에서만 쓴다. 그 밖의 스킬에서는 null이다. */

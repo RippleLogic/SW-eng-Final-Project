@@ -343,6 +343,51 @@ public class RunTest
         }
         check("구성: 1층 정예는 적 2마리 중 정예 1마리", firstElite);
 
+        // --- 난이도: 층이 오를수록 일반과 정예가 강해지고, 보스는 층별로 따로 강하다 ---
+        StageMap.Node lowNormal = null;
+        StageMap.Node highNormal = null;
+        for (List<StageMap.Node> row : sample.getLevels())
+        {
+            for (StageMap.Node n : row)
+            {
+                if (n.getKind() == StageMap.Kind.NORMAL)
+                {
+                    lowNormal = lowNormal == null ? n : lowNormal;
+                    highNormal = n;
+                }
+            }
+        }
+        boolean hpOk = true, damageOk = true;
+        for (StageMap.Node n : new StageMap.Node[] { lowNormal, highNormal })
+        {
+            double hpFactor = StageFactory.NORMAL_HP * (1 + StageFactory.HP_PER_FLOOR * (n.getLevel() - 1));
+            double damageFactor = StageFactory.NORMAL_DAMAGE * (1 + StageFactory.DAMAGE_PER_FLOOR * (n.getLevel() - 1));
+            for (Monster m : StageFactory.create(n, new Random(4)))
+            {
+                NormalMob plain = null;
+                for (NormalMob.Kind k : NormalMob.Kind.values())
+                {
+                    if (new NormalMob(k).getName().equals(m.getName()))
+                    {
+                        plain = new NormalMob(k);
+                    }
+                }
+                hpOk &= m.getMaxHealth() == Math.round(plain.getMaxHealth() * hpFactor) && m.getHealth() == m.getMaxHealth();
+                damageOk &= m.damageOf(100) == (int) (100 * damageFactor + 1e-9);
+            }
+        }
+        check("난이도: 일반 몬스터의 체력은 처음 1.8배에서 한 층마다 8%씩 늘어난다", hpOk && highNormal.getLevel() > lowNormal.getLevel());
+        check("난이도: 일반 몬스터의 피해는 처음 1.6배에서 한 층마다 6%씩 늘어난다", damageOk);
+        Monster ram = StageFactory.create(sample.getLevels().get(4).get(0), new Random(1)).get(0);
+        List<Monster> pair = StageFactory.create(sample.getLevels().get(9).get(0), new Random(1));
+        Monster lord = StageFactory.create(sample.getLevels().get(14).get(0), new Random(1)).get(0);
+        check("난이도: 5층 보스는 체력 1.55배(400 -> 620), 피해 1.3배", ram.getMaxHealth() == 620 && ram.damageOf(100) == 130);
+        check("난이도: 10층 보스는 둘 다 배율 1.0", pair.size() == 2 && pair.get(0).getMaxHealth() == 380 && pair.get(1).getMaxHealth() == 260
+                && pair.get(0).damageOf(100) == 100);
+        check("난이도: 15층 보스는 체력 1.6배(450 -> 720), 피해 1.35배", lord.getMaxHealth() == 720 && lord.damageOf(100) == 135);
+        lord.takeDamage(100000);
+        check("난이도: 15층 보스가 다시 일어서는 2페이즈 체력도 같은 배율 (400 -> 640)", lord.getHealth() == 640 && lord.getMaxHealth() == 640);
+
         // --- 진행: 지도 선택 -> 전투 -> 지도 ---
         Run run = new Run(party(), new Random(2));
         check("진행: 1층 선택지에서 시작", run.getStageLabel().equals("1") && run.getState() == Run.State.MAP
@@ -509,7 +554,7 @@ public class RunTest
 
         // --- 이벤트: 상점 ---
         Run poor = new Run(party(), new Random(7));
-        Shop shop = new Shop(poor);
+        Shop shop = new Shop(poor, new Random(3));
         boolean stockOk = shop.getStock().size() == 9;
         for (int i = 0; i < 9; i++)
         {
@@ -528,7 +573,7 @@ public class RunTest
                 && shop.getRerollsLeft() == 0);
         Run broke = new Run(party(), new Random(7));
         broke.addGold(40);
-        Shop cheap = new Shop(broke);
+        Shop cheap = new Shop(broke, new Random(3));
         check("상점: 골드가 모자라면 사지 못한다 (40골드로 D 50을 못 산다)", !cheap.buy(8) && broke.getGold() == 40 && broke.getInventory().isEmpty());
 
         Run losing = new Run(party(), new Random(3));

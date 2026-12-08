@@ -8,6 +8,7 @@ public class Priest extends PartyMember
     public Priest(String name)
     {
         super(name, 50, 10, 300, 20, 100, 5);
+        setFamily(Equipment.Family.INTELLIGENCE);
         setPassive("정화");
 
         addSkill(new Skill("치유의 기도", 30, 3, Skill.Target.ALL_ALLIES)
@@ -51,7 +52,7 @@ public class Priest extends PartyMember
                 {
                     if (!ally.isDead())
                     {
-                        ally.receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.3, 1));
+                        ally.receiveEffect(new StatusEffect(StatusEffect.Type.DAMAGE_UP, 0.4, 2));
                     }
                 }
             }
