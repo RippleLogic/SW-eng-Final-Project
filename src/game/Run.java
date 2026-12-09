@@ -49,6 +49,66 @@ public class Run
         this.map = StageMap.generate(random);
     }
 
+    /* ---- 시연용 관리자 모드 (발표 때 보여 줄 장면만 빠르게 보기 위한 것) ---- */
+
+    private boolean demo = false;
+
+    public boolean isDemo()
+    {
+        return demo;
+    }
+
+    public void setDemo(boolean demo)
+    {
+        this.demo = demo;
+    }
+
+    /* 지도에서 level층을 바로 고를 수 있게 건너뛴다 (1 ~ LAST_LEVEL). 지도를 고를 차례에만 된다. */
+    public boolean demoJumpTo(int level)
+    {
+        if (!demo || state != State.MAP || level < 1 || level > StageMap.LAST_LEVEL)
+        {
+            return false;
+        }
+        if (level == 1)
+        {
+            current = null;
+            path.clear();
+            return true;
+        }
+        for (StageMap.Node n : map.getLevels().get(level - 2))
+        {
+            if (!n.getNext().isEmpty())
+            {
+                current = n;
+                path.add(n);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* 파티를 모두 되살리고 체력과 마나를 가득 채운다 */
+    public void demoRestore()
+    {
+        for (PartyMember m : party)
+        {
+            m.heal(m.getMaxHealth());
+            m.endBattle();
+            m.setMana(m.getMaxMana());
+        }
+    }
+
+    /* 골드와 장비를 넉넉히 준다 */
+    public void demoLoot()
+    {
+        gold += 500;
+        for (int i = 0; i < 3; i++)
+        {
+            inventory.add(Equipment.random(random, Equipment.Grade.A, partyFamilies()));
+        }
+    }
+
     /* 지도에서 지금 고를 수 있는 스테이지. 지도를 고를 차례가 아니면 비어 있다. */
     public List<StageMap.Node> choices()
     {

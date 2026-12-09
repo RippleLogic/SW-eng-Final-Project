@@ -465,6 +465,26 @@ public class BattleSession
         }
     }
 
+    /* 시연용: 적을 모두 쓰러뜨리고 전투를 승리로 끝낸다 */
+    public void demoWin()
+    {
+        if (phase == Phase.OVER)
+        {
+            return;
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            for (Monster m : new java.util.ArrayList<>(getMonsters()))
+            {
+                if (!m.isDead())
+                {
+                    m.takeDamage(Integer.MAX_VALUE / 4);
+                }
+            }
+        }
+        checkEnd();
+    }
+
     private boolean checkEnd()
     {
         boolean enemiesDead = true;

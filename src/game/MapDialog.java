@@ -111,6 +111,10 @@ class MapDialog extends JDialog
                 });
             }
         });
+        if (run.isDemo() && selectable)
+        {
+            installDemoKeys(scroll);
+        }
         if (!selectable)
         {
             JButton close = new JButton("닫기");
@@ -124,6 +128,44 @@ class MapDialog extends JDialog
         setSize(Math.min(1000, screen.width - 60), Math.min(screen.height - 70, 980));
         setMinimumSize(new Dimension(640, 600));
         setLocationRelativeTo(owner);
+    }
+
+    /* 시연 모드: ] 한 층 건너뛰기, [ 한 층 뒤로, F5 다음 보스 앞으로 */
+    private void installDemoKeys(JScrollPane scroll)
+    {
+        javax.swing.JComponent root = getRootPane();
+        bind(root, "next", java.awt.event.KeyEvent.VK_CLOSE_BRACKET, 1, scroll);
+        bind(root, "prev", java.awt.event.KeyEvent.VK_OPEN_BRACKET, -1, scroll);
+        bind(root, "boss", java.awt.event.KeyEvent.VK_F5, 0, scroll);
+    }
+
+    private void bind(javax.swing.JComponent root, String name, int key, int step, JScrollPane scroll)
+    {
+        root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).put(javax.swing.KeyStroke.getKeyStroke(key, 0), "demo" + name);
+        root.getActionMap().put("demo" + name, new javax.swing.AbstractAction()
+        {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e)
+            {
+                int now = run.choices().isEmpty() ? 1 : run.choices().get(0).getLevel();
+                int target = step == 0 ? (now / 5 + 1) * 5 : now + step;
+                target = Math.max(1, Math.min(StageMap.LAST_LEVEL, target));
+                if (run.demoJumpTo(target))
+                {
+                    pathIndex.clear();
+                    List<StageMap.Node> path = run.getPath();
+                    for (int i = 0; i < path.size(); i++)
+                    {
+                        pathIndex.put(path.get(i), i);
+                    }
+                    StageMap.Node focus = run.choices().get(0);
+                    int view = scroll.getViewport().getHeight();
+                    int top = Math.max(0, Math.min(panel.getHeight() - view, panel.y(focus) - view / 2));
+                    scroll.getViewport().setViewPosition(new Point(0, top));
+                    panel.repaint();
+                }
+            }
+        });
     }
 
     /* 지도를 띄우고 닫힐 때까지 기다린다. 고르는 창에서 스테이지를 골랐으면 그것을, 아니면 null을 돌려준다. */

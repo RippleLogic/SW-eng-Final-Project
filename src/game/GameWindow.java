@@ -212,6 +212,7 @@ public class GameWindow extends JFrame
                 }
             });
         }
+        installDemoKeys(in, act);
         in.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cancel");
         act.put("cancel", new AbstractAction()
         {
@@ -221,6 +222,75 @@ public class GameWindow extends JFrame
                 cancelTargeting();
             }
         });
+    }
+
+    /* ---- 시연용 관리자 모드 ----
+       F12: 켜기/끄기, F2: 지금 전투 바로 승리, F3: 파티 전체 회복, F4: 골드와 A급 장비 지급.
+       지도 창에서는 ] 한 층 건너뛰기, [ 한 층 뒤로, F5 다음 보스 앞으로. */
+
+    private boolean demoMode = false;
+
+    private void installDemoKeys(javax.swing.InputMap in, javax.swing.ActionMap act)
+    {
+        demoKey(in, act, KeyEvent.VK_F12, this::toggleDemo);
+        demoKey(in, act, KeyEvent.VK_F2, () ->
+        {
+            if (demoMode && run != null && run.getState() == Run.State.BATTLE && session != null
+                    && session.getPhase() != BattleSession.Phase.OVER)
+            {
+                enemyTimer.stop();
+                cancelTargeting();
+                session.demoWin();
+                appendLog("[시연] 전투를 바로 승리로 끝낸다");
+                refreshHud();
+                proceed();
+            }
+        });
+        demoKey(in, act, KeyEvent.VK_F3, () ->
+        {
+            if (demoMode && run != null)
+            {
+                run.demoRestore();
+                appendLog("[시연] 파티를 모두 회복했다");
+                if (session != null)
+                {
+                    refreshHud();
+                }
+            }
+        });
+        demoKey(in, act, KeyEvent.VK_F4, () ->
+        {
+            if (demoMode && run != null)
+            {
+                run.demoLoot();
+                appendLog("[시연] 골드 +500, A급 장비 3개를 받았다");
+                updateGold();
+            }
+        });
+    }
+
+    private void demoKey(javax.swing.InputMap in, javax.swing.ActionMap act, int key, Runnable action)
+    {
+        in.put(KeyStroke.getKeyStroke(key, 0), "demo" + key);
+        act.put("demo" + key, new AbstractAction()
+        {
+            @Override
+            public void actionPerformed(ActionEvent e)
+            {
+                action.run();
+            }
+        });
+    }
+
+    private void toggleDemo()
+    {
+        demoMode = !demoMode;
+        if (run != null)
+        {
+            run.setDemo(demoMode);
+        }
+        setTitle(demoMode ? "파티 전투  [시연 모드]" : "파티 전투");
+        appendLog(demoMode ? "[시연 모드 켜짐] F2 전투 승리 / F3 파티 회복 / F4 보상 / 지도: ] [ F5" : "[시연 모드 꺼짐]");
     }
 
     /* ---- 게임 / 스테이지 시작 ---- */
@@ -274,6 +344,7 @@ public class GameWindow extends JFrame
         enemyTimer.stop();
         logArea.setText("");
         run = new Run(new ArrayList<>(party));
+        run.setDemo(demoMode);
         updateGold();
         session = null;
         stageLabel.setText("");
