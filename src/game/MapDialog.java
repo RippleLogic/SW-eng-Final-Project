@@ -265,7 +265,7 @@ class MapDialog extends JDialog
             int h = getHeight();
             List<List<StageMap.Node>> rows = run.getMap().getLevels();
             land = ScenePanel.cached(land, g, w, h, Transparency.OPAQUE, ig -> paintLand(ig, rows, w, h));
-            g.drawImage(land, 0, 0, w, h, null);
+            ScenePanel.drawCached(g, land, w, h);
 
             g.setFont(TITLE);
             center(g, selectable ? "다음 스테이지를 고르세요" : "지도", w / 2, 36, GOLD);

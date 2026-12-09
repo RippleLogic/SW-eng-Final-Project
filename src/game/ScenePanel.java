@@ -83,7 +83,6 @@ class ScenePanel extends JPanel
 
     // 변하지 않는 그림은 한 번만 그려 두고 재사용한다
     private BufferedImage backdrop = null;
-    private BufferedImage vignette = null;
     private BufferedImage scenery = null;      // 이번 층의 배경 그림. 없으면 직접 그린 던전을 쓴다
 
     private BattleSession session;
@@ -1175,7 +1174,8 @@ class ScenePanel extends JPanel
             PartyMember p = (PartyMember) c;
             sb.append("<br>체력 ").append(p.getHealthPoint()).append("/").append(p.getMaxHealth())
               .append("<br>방어도 ").append(p.getArmor()).append("/").append(p.getMaxArmor())
-              .append("<br>마나 ").append(p.getMana()).append("/").append(p.getMaxMana())
+              .append(p.getTempArmor() > 0 ? " (+임시 " + p.getTempArmor() + ")" : "")
+              .append(p.getMaxMana() > 0 ? "<br>마나 " + p.getMana() + "/" + p.getMaxMana() : "")
               .append("<br>힘 ").append(p.getStrength()).append("  지능 ").append(p.getIntelligence())
               .append("  민첩 ").append(p.getAgility());
         }
@@ -1284,7 +1284,6 @@ class ScenePanel extends JPanel
             g.fillRect(0, 0, w, (int) (44 * zoom * heavy));
             g.fillRect(0, h - (int) (44 * zoom * heavy), w, (int) (44 * zoom * heavy) + 1);
         }
-        paintVignette(g, w, h);
         if (session != null)
         {
             paintHeader(g, w, now);
@@ -1297,6 +1296,25 @@ class ScenePanel extends JPanel
     }
 
     /* 화면 배율에 맞춘 크기의 이미지를 돌려준다. 크기가 바뀐 경우에만 painter로 새로 그린다. */
+    /* cached()로 만든 그림을 그린다. 화면 배율이 1.75배처럼 소수일 때 일반 drawImage는 그림을 한 픽셀씩 변환해서 매우 느리다.
+       그림은 이미 화면 픽셀 크기라서, 변환 없이 화면 좌표에 그대로 복사하면 훨씬 빠르다. 확대나 회전 중이면 예전 방식으로 그린다. */
+    static void drawCached(Graphics2D g, BufferedImage image, int w, int h)
+    {
+        AffineTransform t = g.getTransform();
+        boolean plain = t.getShearX() == 0 && t.getShearY() == 0 && t.getScaleX() > 0 && t.getScaleY() > 0;
+        if (plain && image.getWidth() == Math.round(w * t.getScaleX()) && image.getHeight() == Math.round(h * t.getScaleY()))
+        {
+            Graphics2D d = (Graphics2D) g.create();
+            d.setTransform(new AffineTransform());
+            d.drawImage(image, (int) Math.round(t.getTranslateX()), (int) Math.round(t.getTranslateY()), null);
+            d.dispose();
+        }
+        else
+        {
+            g.drawImage(image, 0, 0, w, h, null);
+        }
+    }
+
     static BufferedImage cached(BufferedImage old, Graphics2D g, int w, int h, int transparency,
                                  Consumer<Graphics2D> painter)
     {
@@ -1318,8 +1336,12 @@ class ScenePanel extends JPanel
     private void paintBackground(Graphics2D g, int w, int h, long now)
     {
         int gy = groundY();
-        backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig -> paintBackdrop(ig, w, h));
-        g.drawImage(backdrop, 0, 0, w, h, null);
+        backdrop = cached(backdrop, g, w, h, Transparency.OPAQUE, ig ->
+        {
+            paintBackdrop(ig, w, h);
+            bakeVignette(ig, w, h);
+        });
+        drawCached(g, backdrop, w, h);
 
         // 횃불 (기둥 두 개마다 하나). 배경 그림이 있으면 그리지 않는다
         for (int x = 40; scenery == null && x < w + PILLAR_STEP; x += PILLAR_STEP * 2)
@@ -1393,16 +1415,14 @@ class ScenePanel extends JPanel
         g.fillRect(0, 0, w, h);
     }
 
-    private void paintVignette(Graphics2D g, int w, int h)
+    /* 화면 가장자리를 어둡게 한다. 움직이지 않으므로 배경 그림에 한 번만 구워 넣는다.
+       (매 프레임 화면 전체에 반투명 그림을 덧그리면 화면 배율이 높은 컴퓨터에서 한 프레임의 3분의 1을 먹었다) */
+    private void bakeVignette(Graphics2D ig, int w, int h)
     {
-        vignette = cached(vignette, g, w, h, Transparency.TRANSLUCENT, ig ->
-        {
-            float radius = Math.max(w, h) * 0.75f;
-            ig.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
-                    new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
-            ig.fillRect(0, 0, w, h);
-        });
-        g.drawImage(vignette, 0, 0, w, h, null);
+        float radius = Math.max(w, h) * 0.75f;
+        ig.setPaint(new RadialGradientPaint(w / 2f, h / 2f, radius, new float[] { 0.5f, 1f },
+                new Color[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 200) }));
+        ig.fillRect(0, 0, w, h);
     }
 
     /* 정예 뒤에서 천천히 일렁이는 검붉은 빛 */
@@ -1818,10 +1838,13 @@ class ScenePanel extends JPanel
             healthBar(g, c, bx, y, bw, p.getHealthPoint(), p.getMaxHealth(),
                     "체력 " + p.getHealthPoint() + "/" + p.getMaxHealth());
             y += 22;
-            bar(g, bx, y, bw, 18, p.getArmor(), p.getMaxArmor(), new Color(0x66757F), "방어 " + p.getArmor());
+            armorBar(g, bx, y, bw, 18, p.getArmor(), p.getMaxArmor(), p.getTempArmor());
             y += 20;
-            bar(g, bx, y, bw, 18, p.getMana(), p.getMaxMana(), new Color(0x2F62A0), "마나 " + p.getMana());
-            y += 21;
+            if (p.getMaxMana() > 0)      // 마나를 쓰지 않는 직업(버서커)은 마나 줄이 없다
+            {
+                bar(g, bx, y, bw, 18, p.getMana(), p.getMaxMana(), new Color(0x2F62A0), "마나 " + p.getMana());
+                y += 21;
+            }
             if (p.getExtraStat() != null)
             {
                 drawShadowed(g, p.getExtraStat(), x, y + 13, new Color(0xB98BF0));   // 직업 전용 자원(정신력)은 숫자로만
@@ -1875,6 +1898,30 @@ class ScenePanel extends JPanel
     {
         double frac = max <= 0 ? 0 : Math.max(0, Math.min(1, value / (double) max));
         bar(g, x, y, w, 20, value, max, new Color(0xB5322B), text, trail(c, frac, System.currentTimeMillis()));
+    }
+
+    /* 방어도 줄. 임시 방어도(피의 방벽, 사기 충전 등)는 방어도 뒤에 밝은 색으로 이어 붙여 보여 준다. 최대 방어도가 0이어도 보인다. */
+    private void armorBar(Graphics2D g, int x, int y, int w, int h, int armor, int maxArmor, int temp)
+    {
+        if (temp <= 0)
+        {
+            bar(g, x, y, w, h, armor, maxArmor, new Color(0x66757F), "방어 " + armor);
+            return;
+        }
+        int total = Math.max(1, Math.max(maxArmor, armor + temp));
+        g.setColor(new Color(0x0A0706));
+        g.fillRect(x, y, w, h);
+        int armorW = (int) ((w - 2) * Math.min(1.0, armor / (double) total));
+        int tempW = (int) ((w - 2) * Math.min(1.0, (armor + temp) / (double) total)) - armorW;
+        g.setPaint(new GradientPaint(0, y, new Color(0x66757F).brighter(), 0, y + h, new Color(0x66757F).darker()));
+        g.fillRect(x + 1, y + 1, armorW, h - 2);
+        g.setPaint(new GradientPaint(0, y, new Color(0x9ED8F5), 0, y + h, new Color(0x4C9BC4)));
+        g.fillRect(x + 1 + armorW, y + 1, tempW, h - 2);
+        g.setColor(new Color(0x4A3A2C));
+        g.drawRect(x, y, w, h);
+        g.setFont(NUM);
+        FontMetrics fm = g.getFontMetrics();
+        drawShadowed(g, "방어 " + armor + " (+" + temp + ")", x + w / 2, y + (h + fm.getAscent()) / 2 - 1, Color.WHITE);
     }
 
     private void bar(Graphics2D g, int x, int y, int w, int h, int value, int max, Color color, String text)

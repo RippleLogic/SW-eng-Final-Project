@@ -7,6 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
@@ -153,7 +154,8 @@ final class Figures
             Executioner.class, "../heroes/void_maw.png");
     private static final Map<String, BufferedImage> IMAGES = new HashMap<>();   // 파일 이름 -> 원본 이미지
     private static final Map<String, BufferedImage> SCALED = new HashMap<>();   // 화면 크기에 맞게 미리 줄여 둔 그림
-    private static final int SCALED_LIMIT = 64;                                 // 창 크기를 계속 바꿔도 캐시가 무한히 늘지 않게
+    private static final Map<BufferedImage, BufferedImage> FLIPPED = new java.util.WeakHashMap<>();   // 뒤집은 그림 (원본이 사라지면 같이 사라진다)
+    private static final int SCALED_LIMIT = 120;                                // 창 크기를 계속 바꿔도 캐시가 무한히 늘지 않게
 
     static
     {
@@ -223,11 +225,50 @@ final class Figures
     private static void picture(Graphics2D g, String file, BufferedImage image, int height)
     {
         int width = Math.round(image.getWidth() * height / (float) image.getHeight());
-        double scale = Math.sqrt(Math.abs(g.getTransform().getDeterminant()));   // 뒤집기·회전과 상관없는 확대 비율
+        AffineTransform at = g.getTransform();
+        // 확대와 이동, 좌우 뒤집기만 있으면(회전이 없으면) 화면 픽셀 크기로 미리 만든 그림을 변환 없이 그대로 복사한다.
+        // 화면 배율이 1.75배처럼 소수일 때 확대·뒤집기 변환으로 그리면 몇 배나 느리다. 크기는 3픽셀 안팎의 단계로 묶어 캐시를 재사용한다.
+        if (at.getShearX() == 0 && at.getShearY() == 0 && at.getScaleY() > 0 && at.getScaleX() != 0)
+        {
+            int dh = (int) Math.round(height * at.getScaleY());
+            if (dh >= 1)
+            {
+                int step = Math.max(3, dh / 80);
+                int pixels = Math.max(step, Math.round(dh / (float) step) * step);
+                BufferedImage source = pixels == image.getHeight() ? image : scaled(file, image, pixels);
+                if (at.getScaleX() < 0)
+                {
+                    source = flipped(source);
+                }
+                int left = (int) Math.round(at.getTranslateX() - source.getWidth() / 2.0);
+                int top = (int) Math.round(at.getTranslateY() - source.getHeight());
+                Graphics2D d = (Graphics2D) g.create();
+                d.setTransform(new AffineTransform());
+                d.drawImage(source, left, top, null);
+                d.dispose();
+                return;
+            }
+        }
+        double scale = Math.sqrt(Math.abs(at.getDeterminant()));                   // 뒤집기·회전과 상관없는 확대 비율
         int pixels = (int) Math.ceil(height * scale / 8) * 8;                     // 8픽셀 단위로 묶어 캐시를 재사용
         BufferedImage source = pixels >= image.getHeight() ? image : scaled(file, image, pixels);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.drawImage(source, -width / 2, -height, width, height, null);
+    }
+
+    /* 좌우를 뒤집은 그림 (적은 왼쪽을 본다). 한 번 만들어 두고 쓴다 */
+    private static BufferedImage flipped(BufferedImage image)
+    {
+        BufferedImage out = FLIPPED.get(image);
+        if (out == null)
+        {
+            out = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = out.createGraphics();
+            g.drawImage(image, image.getWidth(), 0, -image.getWidth(), image.getHeight(), null);
+            g.dispose();
+            FLIPPED.put(image, out);
+        }
+        return out;
     }
 
     private static BufferedImage scaled(String file, BufferedImage image, int pixels)
